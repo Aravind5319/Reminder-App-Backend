@@ -2,8 +2,8 @@ package handlers
 
 import (
 	"encoding/json"
-	"personal-command-center-api/internal/config"
-	"personal-command-center-api/internal/responses"
+	"openruntimes/handler/internal/config"
+	"openruntimes/handler/internal/responses"
 )
 
 type RequestPayload struct {
