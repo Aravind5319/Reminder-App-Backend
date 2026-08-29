@@ -43,7 +43,7 @@ You can deploy using the Appwrite CLI:
 appwrite functions createDeployment \
     --functionId [YOUR_FUNCTION_ID] \
     --activate true \
-    --entrypoint="cmd/main.go" \
+    --entrypoint="main.go" \
     --code="."
 ```
 Alternatively, you can connect this GitHub repository to Appwrite and it will automatically deploy on push.
