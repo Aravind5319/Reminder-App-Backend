@@ -40,12 +40,17 @@ func (s *ProjectsService) ListProjects() ([]models.Project, error) {
 	var projects []models.Project
 	for i, appProject := range customList.Documents {
 		progressInt, _ := strconv.Atoi(appProject.Progress)
+		status := appProject.Status
+		if status == "ongoing" || status == "Ongoing" || status == "" {
+			status = "Active"
+		}
+
 		projects = append(projects, models.Project{
 			ID:       response.Documents[i].Id,
 			Title:    appProject.Name,
 			Subtitle: appProject.Description,
 			Category: appProject.CategoryID,
-			Status:   appProject.Status,
+			Status:   status,
 			Progress: progressInt,
 		})
 	}
