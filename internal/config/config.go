@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"strings"
 )
 
 type Config struct {
@@ -37,8 +38,25 @@ func LoadConfig() *Config {
 		ColActivityLogs:  os.Getenv("APPWRITE_COLLECTION_ACTIVITY_LOGS"),
 	}
 
-	if cfg.Endpoint == "" || cfg.ProjectID == "" || cfg.APIKey == "" || cfg.DatabaseID == "" {
-		panic("CRITICAL CONFIGURATION ERROR: Missing required Appwrite environment variables (APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID, APPWRITE_API_KEY, APPWRITE_DATABASE_ID)")
+	// Fallback to Appwrite's automatically injected variables if custom ones aren't set
+	if cfg.ProjectID == "" {
+		cfg.ProjectID = os.Getenv("APPWRITE_FUNCTION_PROJECT_ID")
+	}
+	if cfg.Endpoint == "" {
+		cfg.Endpoint = os.Getenv("APPWRITE_FUNCTION_API_ENDPOINT")
+		if cfg.Endpoint == "" {
+			cfg.Endpoint = "https://cloud.appwrite.io/v1" // Default for cloud
+		}
+	}
+
+	var missing []string
+	if cfg.Endpoint == "" { missing = append(missing, "Endpoint") }
+	if cfg.ProjectID == "" { missing = append(missing, "ProjectID") }
+	if cfg.APIKey == "" { missing = append(missing, "APPWRITE_API_KEY") }
+	if cfg.DatabaseID == "" { missing = append(missing, "APPWRITE_DATABASE_ID") }
+
+	if len(missing) > 0 {
+		panic("CRITICAL CONFIGURATION ERROR: Missing required Appwrite environment variables: " + strings.Join(missing, ", "))
 	}
 
 	return cfg
