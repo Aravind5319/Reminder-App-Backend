@@ -29,18 +29,18 @@ func (s *ProjectsService) ListProjects() ([]models.Project, error) {
 		return nil, err
 	}
 
-	var projects []models.Project
-	for _, doc := range response.Documents {
-		var project models.Project
-		if err := doc.Decode(&project); err == nil {
-			project.ID = doc.Id
-			projects = append(projects, project)
-		} else {
-			fmt.Printf("Warning: Failed to decode project %s: %v\n", doc.Id, err)
-		}
+	var customList struct {
+		Documents []models.Project `json:"documents"`
+	}
+	if err := response.Decode(&customList); err != nil {
+		return nil, fmt.Errorf("failed to decode list: %w", err)
 	}
 
-	return projects, nil
+	for i := range customList.Documents {
+		customList.Documents[i].ID = response.Documents[i].Id
+	}
+
+	return customList.Documents, nil
 }
 
 func (s *ProjectsService) CreateProject(req models.Project) (*models.Project, error) {

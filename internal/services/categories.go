@@ -29,16 +29,16 @@ func (s *CategoriesService) ListCategories() ([]models.Category, error) {
 		return nil, err
 	}
 
-	var categories []models.Category
-	for _, doc := range response.Documents {
-		var category models.Category
-		if err := doc.Decode(&category); err == nil {
-			category.ID = doc.Id
-			categories = append(categories, category)
-		} else {
-			fmt.Printf("Warning: Failed to decode category %s: %v\n", doc.Id, err)
-		}
+	var customList struct {
+		Documents []models.Category `json:"documents"`
+	}
+	if err := response.Decode(&customList); err != nil {
+		return nil, fmt.Errorf("failed to decode list: %w", err)
 	}
 
-	return categories, nil
+	for i := range customList.Documents {
+		customList.Documents[i].ID = response.Documents[i].Id
+	}
+
+	return customList.Documents, nil
 }

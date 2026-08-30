@@ -30,19 +30,18 @@ func (s *RemindersService) ListReminders() ([]models.Reminder, error) {
 		return nil, err
 	}
 
-	var reminders []models.Reminder
-	
-	for _, doc := range response.Documents {
-		var reminder models.Reminder
-		if err := doc.Decode(&reminder); err == nil {
-			reminder.ID = doc.Id
-			reminders = append(reminders, reminder)
-		} else {
-			fmt.Printf("Warning: Failed to decode reminder %s: %v\n", doc.Id, err)
-		}
+	var customList struct {
+		Documents []models.Reminder `json:"documents"`
+	}
+	if err := response.Decode(&customList); err != nil {
+		return nil, fmt.Errorf("failed to decode list: %w", err)
 	}
 
-	return reminders, nil
+	for i := range customList.Documents {
+		customList.Documents[i].ID = response.Documents[i].Id
+	}
+
+	return customList.Documents, nil
 }
 
 func (s *RemindersService) CreateReminder(req models.Reminder) (*models.Reminder, error) {

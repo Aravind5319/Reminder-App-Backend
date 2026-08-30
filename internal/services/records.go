@@ -29,18 +29,18 @@ func (s *RecordsService) ListRecords() ([]models.RecordItem, error) {
 		return nil, err
 	}
 
-	var records []models.RecordItem
-	for _, doc := range response.Documents {
-		var record models.RecordItem
-		if err := doc.Decode(&record); err == nil {
-			record.ID = doc.Id
-			records = append(records, record)
-		} else {
-			fmt.Printf("Warning: Failed to decode record %s: %v\n", doc.Id, err)
-		}
+	var customList struct {
+		Documents []models.RecordItem `json:"documents"`
+	}
+	if err := response.Decode(&customList); err != nil {
+		return nil, fmt.Errorf("failed to decode list: %w", err)
 	}
 
-	return records, nil
+	for i := range customList.Documents {
+		customList.Documents[i].ID = response.Documents[i].Id
+	}
+
+	return customList.Documents, nil
 }
 
 func (s *RecordsService) CreateRecord(req models.RecordItem) (*models.RecordItem, error) {
