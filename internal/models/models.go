@@ -45,8 +45,9 @@ type RecordItem struct {
 	Title    string `json:"title"`
 	Subtitle string `json:"subtitle"`
 	Category string `json:"category"`
-	Type     string `json:"type"`
-	Date     string `json:"date"`
+	Type      string `json:"type"`
+	Date      string `json:"date"`
+	ProjectId string `json:"projectId,omitempty"`
 }
 
 type ActivityLog struct {

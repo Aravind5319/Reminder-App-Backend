@@ -52,6 +52,10 @@ func (s *RecordsService) CreateRecord(req models.RecordItem) (*models.RecordItem
 		"date":     req.Date,
 	}
 
+	if req.ProjectId != "" {
+		data["projectId"] = req.ProjectId
+	}
+
 	doc, err := s.Databases.CreateDocument(
 		s.Config.DatabaseID,
 		s.Config.ColRecords,
