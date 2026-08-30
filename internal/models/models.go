@@ -10,6 +10,12 @@ type Reminder struct {
 	Priority bool   `json:"priority"`
 }
 
+type Category struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Color string `json:"color"`
+}
+
 type Project struct {
 	ID       string `json:"id"`
 	Title    string `json:"title"`

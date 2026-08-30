@@ -20,8 +20,9 @@ type Router struct {
 	RemindersService *services.RemindersService
 	ProjectsService  *services.ProjectsService
 	RecordsService   *services.RecordsService
-	DashboardService *services.DashboardService
-	StatsService     *services.StatsService
+	DashboardService  *services.DashboardService
+	StatsService      *services.StatsService
+	CategoriesService *services.CategoriesService
 }
 
 func NewRouter(cfg *config.Config) *Router {
@@ -32,9 +33,10 @@ func NewRouter(cfg *config.Config) *Router {
 		Config:           cfg,
 		RemindersService: services.NewRemindersService(cfg, db),
 		ProjectsService:  services.NewProjectsService(cfg, db),
-		RecordsService:   services.NewRecordsService(cfg, db),
-		DashboardService: services.NewDashboardService(cfg, db),
-		StatsService:     services.NewStatsService(cfg, db),
+		RecordsService:    services.NewRecordsService(cfg, db),
+		DashboardService:  services.NewDashboardService(cfg, db),
+		StatsService:      services.NewStatsService(cfg, db),
+		CategoriesService: services.NewCategoriesService(cfg, db),
 	}
 }
 
@@ -51,6 +53,12 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 	switch req.Action {
 	case "ping":
 		return responses.Success("pong")
+	case "categories.list":
+		data, err := r.CategoriesService.ListCategories()
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
 	case "reminders.list":
 		data, err := r.RemindersService.ListReminders()
 		if err != nil {
