@@ -29,10 +29,10 @@ type RecordItem struct {
 }
 
 type ActivityLog struct {
-	ID        string `json:"id"`
-	Action    string `json:"action"`
-	Target    string `json:"target"`
-	Timestamp string `json:"timestamp"`
+	ID     string `json:"id"`
+	Action string `json:"action"`
+	Label  string `json:"label"`
+	Status string `json:"status"`
 }
 
 type OnTimeVsMissed struct {
@@ -49,10 +49,16 @@ type StatsData struct {
 	OnTimeVsMissed  OnTimeVsMissed `json:"onTimeVsMissed"`
 }
 
+type DashboardStats struct {
+	Todo       int `json:"todo"`
+	InProgress int `json:"inProgress"`
+	Waiting    int `json:"waiting"`
+}
+
 type DashboardData struct {
-	PriorityTask   *Reminder     `json:"priorityTask"`
+	PriorityTasks  []Reminder    `json:"priorityTasks"`
 	ActiveProjects []Project     `json:"activeProjects"`
 	UpcomingTasks  []Reminder    `json:"upcomingTasks"`
-	ActivityLogs   []ActivityLog `json:"activityLogs"`
-	TaskStatusCounts map[string]int `json:"taskStatusCounts"`
+	RecentActivity []ActivityLog `json:"recentActivity"`
+	Stats          DashboardStats `json:"stats"`
 }

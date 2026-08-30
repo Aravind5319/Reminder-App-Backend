@@ -34,29 +34,33 @@ func (s *DashboardService) GetDashboardData() (*models.DashboardData, error) {
 	}
 
 	data := &models.DashboardData{
-		ActiveProjects:   projects,
-		UpcomingTasks:    reminders,
-		ActivityLogs:     []models.ActivityLog{},
-		TaskStatusCounts: make(map[string]int),
+		ActiveProjects: projects,
+		UpcomingTasks:  reminders,
+		RecentActivity: []models.ActivityLog{},
+		PriorityTasks:  []models.Reminder{},
+		Stats:          models.DashboardStats{},
 	}
 
-	// Calculate TaskStatusCounts from reminders
 	for _, r := range reminders {
-		data.TaskStatusCounts[r.Status]++
+		// Populate stats based on status
+		switch r.Status {
+		case "TODO":
+			data.Stats.Todo++
+		case "IN_PROGRESS":
+			data.Stats.InProgress++
+		case "WAITING":
+			data.Stats.Waiting++
+		}
+
 		if r.Priority {
-			// Find the first priority task
-			if data.PriorityTask == nil {
-				// Make a copy
-				taskCopy := r
-				data.PriorityTask = &taskCopy
-			}
+			data.PriorityTasks = append(data.PriorityTasks, r)
 		}
 	}
 
-	// Mock Activity Logs for now since we don't have a service for it yet
-	data.ActivityLogs = []models.ActivityLog{
-		{ID: "1", Action: "Project completed", Target: "Website Redesign", Timestamp: "2 hours ago"},
-		{ID: "2", Action: "Task added", Target: "Update dependencies", Timestamp: "5 hours ago"},
+	// Mock Recent Activity for now
+	data.RecentActivity = []models.ActivityLog{
+		{ID: "1", Action: "Completed", Label: "Website Redesign", Status: "active"},
+		{ID: "2", Action: "Created", Label: "Update dependencies", Status: "normal"},
 	}
 
 	return data, nil
