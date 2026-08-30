@@ -68,9 +68,16 @@ func (s *ProjectsService) CreateProject(req models.Project) (*models.Project, er
 		"categoryId":  req.Category,
 		"status":      req.Status,
 		"progress":    fmt.Sprintf("%d", req.Progress),
-		"startDate":   req.StartDate,
-		"targetDate":  req.TargetDate,
-		"thumbnail":   req.Thumbnail,
+	}
+
+	if req.StartDate != "" {
+		appwriteReq["startDate"] = formatToAppwriteDate(req.StartDate)
+	}
+	if req.TargetDate != "" {
+		appwriteReq["targetDate"] = formatToAppwriteDate(req.TargetDate)
+	}
+	if req.Thumbnail != "" {
+		appwriteReq["thumbnail"] = req.Thumbnail
 	}
 
 	doc, err := s.Databases.CreateDocument(
@@ -102,4 +109,12 @@ func (s *ProjectsService) CreateProject(req models.Project) (*models.Project, er
 	}
 
 	return createdProject, nil
+}
+
+func formatToAppwriteDate(dateStr string) string {
+	// If it's just YYYY-MM-DD, convert to ISO8601
+	if len(dateStr) == 10 {
+		return dateStr + "T00:00:00.000Z"
+	}
+	return dateStr
 }
