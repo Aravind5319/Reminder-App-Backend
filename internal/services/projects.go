@@ -46,12 +46,15 @@ func (s *ProjectsService) ListProjects() ([]models.Project, error) {
 		}
 
 		projects = append(projects, models.Project{
-			ID:       response.Documents[i].Id,
-			Title:    appProject.Name,
-			Subtitle: appProject.Description,
-			Category: appProject.CategoryID,
-			Status:   status,
-			Progress: progressInt,
+			ID:         response.Documents[i].Id,
+			Title:      appProject.Name,
+			Subtitle:   appProject.Description,
+			Category:   appProject.CategoryID,
+			Status:     status,
+			Progress:   progressInt,
+			StartDate:  appProject.StartDate,
+			TargetDate: appProject.TargetDate,
+			Thumbnail:  appProject.Thumbnail,
 		})
 	}
 
@@ -65,6 +68,9 @@ func (s *ProjectsService) CreateProject(req models.Project) (*models.Project, er
 		"categoryId":  req.Category,
 		"status":      req.Status,
 		"progress":    fmt.Sprintf("%d", req.Progress),
+		"startDate":   req.StartDate,
+		"targetDate":  req.TargetDate,
+		"thumbnail":   req.Thumbnail,
 	}
 
 	doc, err := s.Databases.CreateDocument(
@@ -84,12 +90,15 @@ func (s *ProjectsService) CreateProject(req models.Project) (*models.Project, er
 
 	progressInt, _ := strconv.Atoi(newAppProject.Progress)
 	createdProject := &models.Project{
-		ID:       doc.Id,
-		Title:    newAppProject.Name,
-		Subtitle: newAppProject.Description,
-		Category: newAppProject.CategoryID,
-		Status:   newAppProject.Status,
-		Progress: progressInt,
+		ID:         doc.Id,
+		Title:      newAppProject.Name,
+		Subtitle:   newAppProject.Description,
+		Category:   newAppProject.CategoryID,
+		Status:     newAppProject.Status,
+		Progress:   progressInt,
+		StartDate:  newAppProject.StartDate,
+		TargetDate: newAppProject.TargetDate,
+		Thumbnail:  newAppProject.Thumbnail,
 	}
 
 	return createdProject, nil

@@ -17,12 +17,15 @@ type Category struct {
 }
 
 type Project struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Category string `json:"category"`
-	Progress int    `json:"progress"`
-	Subtitle string `json:"subtitle"`
-	Status   string `json:"status"`
+	ID         string `json:"id"`
+	Title      string `json:"title"`
+	Category   string `json:"category"`
+	Progress   int    `json:"progress"`
+	Subtitle   string `json:"subtitle"`
+	Status     string `json:"status"`
+	StartDate  string `json:"startDate"`
+	TargetDate string `json:"targetDate"`
+	Thumbnail  string `json:"thumbnail"`
 }
 
 type AppwriteProject struct {
@@ -32,6 +35,9 @@ type AppwriteProject struct {
 	CategoryID  string `json:"categoryId"`
 	Status      string `json:"status"`
 	Progress    string `json:"progress"`
+	StartDate   string `json:"startDate"`
+	TargetDate  string `json:"targetDate"`
+	Thumbnail   string `json:"thumbnail"`
 }
 
 type RecordItem struct {
