@@ -2,6 +2,7 @@ package services
 
 import (
 	"fmt"
+	"strconv"
 	"openruntimes/handler/internal/config"
 	"openruntimes/handler/internal/models"
 	
@@ -30,44 +31,61 @@ func (s *ProjectsService) ListProjects() ([]models.Project, error) {
 	}
 
 	var customList struct {
-		Documents []models.Project `json:"documents"`
+		Documents []models.AppwriteProject `json:"documents"`
 	}
 	if err := response.Decode(&customList); err != nil {
 		return nil, fmt.Errorf("failed to decode list: %w", err)
 	}
 
-	for i := range customList.Documents {
-		customList.Documents[i].ID = response.Documents[i].Id
+	var projects []models.Project
+	for i, appProject := range customList.Documents {
+		progressInt, _ := strconv.Atoi(appProject.Progress)
+		projects = append(projects, models.Project{
+			ID:       response.Documents[i].Id,
+			Title:    appProject.Name,
+			Subtitle: appProject.Description,
+			Category: appProject.CategoryID,
+			Status:   appProject.Status,
+			Progress: progressInt,
+		})
 	}
 
-	return customList.Documents, nil
+	return projects, nil
 }
 
 func (s *ProjectsService) CreateProject(req models.Project) (*models.Project, error) {
-	data := map[string]interface{}{
-		"title":    req.Title,
-		"category": req.Category,
-		"progress": req.Progress,
-		"status":   req.Status,
-	}
-	if req.Subtitle != "" {
-		data["subtitle"] = req.Subtitle
+	appwriteReq := map[string]interface{}{
+		"name":        req.Title,
+		"description": req.Subtitle,
+		"categoryId":  req.Category,
+		"status":      req.Status,
+		"progress":    fmt.Sprintf("%d", req.Progress),
 	}
 
 	doc, err := s.Databases.CreateDocument(
 		s.Config.DatabaseID,
 		s.Config.ColProjects,
 		"unique()",
-		data,
+		appwriteReq,
 	)
 	if err != nil {
 		return nil, err
 	}
 
-	var newProject models.Project
-	if err := doc.Decode(&newProject); err == nil {
-		newProject.ID = doc.Id
-		return &newProject, nil
+	var newAppProject models.AppwriteProject
+	if err := doc.Decode(&newAppProject); err != nil {
+		return nil, err
 	}
-	return nil, fmt.Errorf("failed to decode newly created project: %v", err)
+
+	progressInt, _ := strconv.Atoi(newAppProject.Progress)
+	createdProject := &models.Project{
+		ID:       doc.Id,
+		Title:    newAppProject.Name,
+		Subtitle: newAppProject.Description,
+		Category: newAppProject.CategoryID,
+		Status:   newAppProject.Status,
+		Progress: progressInt,
+	}
+
+	return createdProject, nil
 }

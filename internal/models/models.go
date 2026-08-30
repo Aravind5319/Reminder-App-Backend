@@ -25,6 +25,15 @@ type Project struct {
 	Status   string `json:"status"`
 }
 
+type AppwriteProject struct {
+	ID          string `json:"$id,omitempty"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	CategoryID  string `json:"categoryId"`
+	Status      string `json:"status"`
+	Progress    string `json:"progress"`
+}
+
 type RecordItem struct {
 	ID       string `json:"id"`
 	Title    string `json:"title"`
