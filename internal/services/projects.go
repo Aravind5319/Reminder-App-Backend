@@ -111,6 +111,69 @@ func (s *ProjectsService) CreateProject(req models.Project) (*models.Project, er
 	return createdProject, nil
 }
 
+func (s *ProjectsService) GetProject(id string) (*models.Project, error) {
+	doc, err := s.Databases.GetDocument(
+		s.Config.DatabaseID,
+		s.Config.ColProjects,
+		id,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	var p models.AppwriteProject
+	if err := doc.Decode(&p); err != nil {
+		return nil, err
+	}
+
+	progress := 0
+	fmt.Sscanf(p.Progress, "%d", &progress)
+
+	return &models.Project{
+		ID:         doc.Id,
+		Title:      p.Name,
+		Subtitle:   p.Description,
+		Category:   p.CategoryID,
+		Status:     p.Status,
+		Progress:   progress,
+		StartDate:  p.StartDate,
+		TargetDate: p.TargetDate,
+		Thumbnail:  p.Thumbnail,
+	}, nil
+}
+
+func (s *ProjectsService) UpdateProject(id string, req map[string]interface{}) (*models.Project, error) {
+	doc, err := s.Databases.UpdateDocument(
+		s.Config.DatabaseID,
+		s.Config.ColProjects,
+		id,
+		s.Databases.WithUpdateDocumentData(req),
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	var p models.AppwriteProject
+	if err := doc.Decode(&p); err != nil {
+		return nil, err
+	}
+
+	progress := 0
+	fmt.Sscanf(p.Progress, "%d", &progress)
+
+	return &models.Project{
+		ID:         doc.Id,
+		Title:      p.Name,
+		Subtitle:   p.Description,
+		Category:   p.CategoryID,
+		Status:     p.Status,
+		Progress:   progress,
+		StartDate:  p.StartDate,
+		TargetDate: p.TargetDate,
+		Thumbnail:  p.Thumbnail,
+	}, nil
+}
+
 func formatToAppwriteDate(dateStr string) string {
 	// If it's just YYYY-MM-DD, convert to ISO8601
 	if len(dateStr) == 10 {

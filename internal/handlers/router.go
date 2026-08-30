@@ -91,6 +91,33 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
 		return responses.Success(data)
+	case "projects.get":
+		var payload struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" {
+			return responses.Error("INVALID_PAYLOAD", "Project ID is required")
+		}
+		data, err := r.ProjectsService.GetProject(payload.ID)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "projects.update":
+		var payload map[string]interface{}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil {
+			return responses.Error("INVALID_PAYLOAD", "Failed to parse update payload")
+		}
+		id, ok := payload["id"].(string)
+		if !ok || id == "" {
+			return responses.Error("INVALID_PAYLOAD", "Project ID is required")
+		}
+		delete(payload, "id") // Don't try to update the ID field
+		data, err := r.ProjectsService.UpdateProject(id, payload)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
 	case "records.list":
 		data, err := r.RecordsService.ListRecords()
 		if err != nil {
