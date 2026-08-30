@@ -10,15 +10,12 @@ import (
 	"github.com/open-runtimes/types-for-go/v4/openruntimes"
 )
 
-func Main(ctx openruntimes.Context) openruntimes.Response {
+func Main(ctx openruntimes.Context) (res openruntimes.Response) {
 	// Setup panic recovery
 	defer func() {
 		if r := recover(); r != nil {
 			ctx.Log(fmt.Sprintf("PANIC RECOVERED: %v", r))
-			// We cannot return normally from a defer, but we can set the error response
-			// if we wrap the function, but open-runtime go requires us to handle it.
-			// Actually, open-runtime handles panics, but we want to ensure we don't leak stack traces.
-			// The safest way is to recover, log it safely, and let open-runtimes know it failed.
+			res = ctx.Res.Json(responses.Error("INTERNAL_ERROR", fmt.Sprintf("Critical error: %v", r)))
 		}
 	}()
 
