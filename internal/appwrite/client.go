@@ -3,6 +3,8 @@ package appwrite
 import (
 	"openruntimes/handler/internal/config"
 
+	"time"
+
 	"github.com/appwrite/sdk-for-go/appwrite"
 	"github.com/appwrite/sdk-for-go/client"
 	"github.com/appwrite/sdk-for-go/databases"
@@ -13,6 +15,7 @@ func NewClient(cfg *config.Config) client.Client {
 		appwrite.WithEndpoint(cfg.Endpoint),
 		appwrite.WithProject(cfg.ProjectID),
 		appwrite.WithKey(cfg.APIKey),
+		appwrite.WithTimeout(10*time.Second),
 	)
 }
 
