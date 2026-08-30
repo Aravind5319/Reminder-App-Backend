@@ -1,6 +1,7 @@
 package services
 
 import (
+	"fmt"
 	"openruntimes/handler/internal/config"
 	"openruntimes/handler/internal/models"
 	
@@ -34,8 +35,37 @@ func (s *RecordsService) ListRecords() ([]models.RecordItem, error) {
 		if err := doc.Decode(&record); err == nil {
 			record.ID = doc.Id
 			records = append(records, record)
+		} else {
+			fmt.Printf("Warning: Failed to decode record %s: %v\n", doc.Id, err)
 		}
 	}
 
 	return records, nil
+}
+
+func (s *RecordsService) CreateRecord(req models.RecordItem) (*models.RecordItem, error) {
+	data := map[string]interface{}{
+		"title":    req.Title,
+		"subtitle": req.Subtitle,
+		"category": req.Category,
+		"type":     req.Type,
+		"date":     req.Date,
+	}
+
+	doc, err := s.Databases.CreateDocument(
+		s.Config.DatabaseID,
+		s.Config.ColRecords,
+		"unique()",
+		data,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	var newRecord models.RecordItem
+	if err := doc.Decode(&newRecord); err == nil {
+		newRecord.ID = doc.Id
+		return &newRecord, nil
+	}
+	return nil, fmt.Errorf("failed to decode newly created record: %v", err)
 }

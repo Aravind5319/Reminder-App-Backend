@@ -1,6 +1,7 @@
 package services
 
 import (
+	"fmt"
 	"openruntimes/handler/internal/config"
 	"openruntimes/handler/internal/models"
 	
@@ -36,8 +37,39 @@ func (s *RemindersService) ListReminders() ([]models.Reminder, error) {
 		if err := doc.Decode(&reminder); err == nil {
 			reminder.ID = doc.Id
 			reminders = append(reminders, reminder)
+		} else {
+			fmt.Printf("Warning: Failed to decode reminder %s: %v\n", doc.Id, err)
 		}
 	}
 
 	return reminders, nil
+}
+
+func (s *RemindersService) CreateReminder(req models.Reminder) (*models.Reminder, error) {
+	// Appwrite expects a map for the document data
+	data := map[string]interface{}{
+		"title":    req.Title,
+		"time":     req.Time,
+		"date":     req.Date,
+		"category": req.Category,
+		"status":   req.Status,
+		"priority": req.Priority,
+	}
+
+	doc, err := s.Databases.CreateDocument(
+		s.Config.DatabaseID,
+		s.Config.ColReminders,
+		"unique()",
+		data,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	var newReminder models.Reminder
+	if err := doc.Decode(&newReminder); err == nil {
+		newReminder.ID = doc.Id
+		return &newReminder, nil
+	}
+	return nil, fmt.Errorf("failed to decode newly created reminder: %v", err)
 }

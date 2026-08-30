@@ -5,6 +5,7 @@ import (
 	
 	"openruntimes/handler/internal/appwrite"
 	"openruntimes/handler/internal/config"
+	"openruntimes/handler/internal/models"
 	"openruntimes/handler/internal/responses"
 	"openruntimes/handler/internal/services"
 )
@@ -56,14 +57,44 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
 		return responses.Success(data)
+	case "reminders.create":
+		var payload models.Reminder
+		if err := json.Unmarshal(req.Payload, &payload); err != nil {
+			return responses.Error("INVALID_PAYLOAD", "Failed to parse reminder payload")
+		}
+		data, err := r.RemindersService.CreateReminder(payload)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
 	case "projects.list":
 		data, err := r.ProjectsService.ListProjects()
 		if err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
 		return responses.Success(data)
+	case "projects.create":
+		var payload models.Project
+		if err := json.Unmarshal(req.Payload, &payload); err != nil {
+			return responses.Error("INVALID_PAYLOAD", "Failed to parse project payload")
+		}
+		data, err := r.ProjectsService.CreateProject(payload)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
 	case "records.list":
 		data, err := r.RecordsService.ListRecords()
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "records.create":
+		var payload models.RecordItem
+		if err := json.Unmarshal(req.Payload, &payload); err != nil {
+			return responses.Error("INVALID_PAYLOAD", "Failed to parse record payload")
+		}
+		data, err := r.RecordsService.CreateRecord(payload)
 		if err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
