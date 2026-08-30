@@ -1,0 +1,21 @@
+package appwrite
+
+import (
+	"openruntimes/handler/internal/config"
+
+	"github.com/appwrite/sdk-for-go/appwrite"
+	"github.com/appwrite/sdk-for-go/client"
+	"github.com/appwrite/sdk-for-go/databases"
+)
+
+func NewClient(cfg *config.Config) client.Client {
+	return appwrite.NewClient(
+		appwrite.WithEndpoint(cfg.Endpoint),
+		appwrite.WithProject(cfg.ProjectID),
+		appwrite.WithKey(cfg.APIKey),
+	)
+}
+
+func NewDatabases(clt client.Client) *databases.Databases {
+	return appwrite.NewDatabases(clt)
+}

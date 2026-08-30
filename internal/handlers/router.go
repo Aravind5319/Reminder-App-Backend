@@ -2,8 +2,11 @@ package handlers
 
 import (
 	"encoding/json"
+	
+	"openruntimes/handler/internal/appwrite"
 	"openruntimes/handler/internal/config"
 	"openruntimes/handler/internal/responses"
+	"openruntimes/handler/internal/services"
 )
 
 type RequestPayload struct {
@@ -12,12 +15,25 @@ type RequestPayload struct {
 }
 
 type Router struct {
-	Config *config.Config
+	Config           *config.Config
+	RemindersService *services.RemindersService
+	ProjectsService  *services.ProjectsService
+	RecordsService   *services.RecordsService
+	DashboardService *services.DashboardService
+	StatsService     *services.StatsService
 }
 
 func NewRouter(cfg *config.Config) *Router {
+	client := appwrite.NewClient(cfg)
+	db := appwrite.NewDatabases(client)
+	
 	return &Router{
-		Config: cfg,
+		Config:           cfg,
+		RemindersService: services.NewRemindersService(cfg, db),
+		ProjectsService:  services.NewProjectsService(cfg, db),
+		RecordsService:   services.NewRecordsService(cfg, db),
+		DashboardService: services.NewDashboardService(cfg, db),
+		StatsService:     services.NewStatsService(cfg, db),
 	}
 }
 
@@ -34,7 +50,36 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 	switch req.Action {
 	case "ping":
 		return responses.Success("pong")
-	// TODO: Add cases for tasks, projects, etc.
+	case "reminders.list":
+		data, err := r.RemindersService.ListReminders()
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "projects.list":
+		data, err := r.ProjectsService.ListProjects()
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "records.list":
+		data, err := r.RecordsService.ListRecords()
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "dashboard.get":
+		data, err := r.DashboardService.GetDashboardData()
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "stats.get":
+		data, err := r.StatsService.GetStats()
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
 	default:
 		return responses.Error("UNKNOWN_ACTION", "The requested action is not supported")
 	}
