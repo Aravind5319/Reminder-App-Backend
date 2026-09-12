@@ -35,7 +35,17 @@ func Main(ctx openruntimes.Context) (res openruntimes.Response) {
 	ctx.Log("Received request")
 
 	// Dispatch request
+	ctx.Log("Dispatching action based on payload...")
 	apiResponse := router.Handle(reqBody)
+
+	if !apiResponse.Success {
+		ctx.Log("Function encountered an error:")
+		if apiResponse.Error != nil {
+			ctx.Log(apiResponse.Error.Code + ": " + apiResponse.Error.Message)
+		}
+	} else {
+		ctx.Log("Function executed successfully.")
+	}
 
 	// Return JSON response
 	return ctx.Res.Json(apiResponse)
