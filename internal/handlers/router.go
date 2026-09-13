@@ -75,6 +75,48 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
 		return responses.Success(data)
+	case "reminders.update":
+		var payload map[string]interface{}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil {
+			return responses.Error("INVALID_PAYLOAD", "Failed to parse update payload")
+		}
+		id, ok := payload["id"].(string)
+		if !ok || id == "" {
+			return responses.Error("INVALID_PAYLOAD", "Reminder ID is required")
+		}
+		delete(payload, "id") // Don't try to update the ID field
+		data, err := r.RemindersService.UpdateReminder(id, payload)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "reminders.complete":
+		var payload struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" {
+			return responses.Error("INVALID_PAYLOAD", "Reminder ID is required")
+		}
+		updatePayload := map[string]interface{}{
+			"status": "DONE",
+		}
+		data, err := r.RemindersService.UpdateReminder(payload.ID, updatePayload)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "reminders.delete":
+		var payload struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" {
+			return responses.Error("INVALID_PAYLOAD", "Reminder ID is required")
+		}
+		err := r.RemindersService.DeleteReminder(payload.ID)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(nil)
 	case "projects.list":
 		data, err := r.ProjectsService.ListProjects()
 		if err != nil {

@@ -24,7 +24,7 @@ func (s *RemindersService) ListReminders() ([]models.Reminder, error) {
 	// Query Appwrite
 	response, err := s.Databases.ListDocuments(
 		s.Config.DatabaseID,
-		s.Config.ColReminders,
+		s.Config.ColTasks,
 	)
 	if err != nil {
 		return nil, err
@@ -57,7 +57,7 @@ func (s *RemindersService) CreateReminder(req models.Reminder) (*models.Reminder
 
 	doc, err := s.Databases.CreateDocument(
 		s.Config.DatabaseID,
-		s.Config.ColReminders,
+		s.Config.ColTasks,
 		"unique()",
 		data,
 	)
@@ -71,4 +71,32 @@ func (s *RemindersService) CreateReminder(req models.Reminder) (*models.Reminder
 		return &newReminder, nil
 	}
 	return nil, fmt.Errorf("failed to decode newly created reminder: %v", err)
+}
+
+func (s *RemindersService) UpdateReminder(id string, req map[string]interface{}) (*models.Reminder, error) {
+	doc, err := s.Databases.UpdateDocument(
+		s.Config.DatabaseID,
+		s.Config.ColTasks,
+		id,
+		req,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	var updatedReminder models.Reminder
+	if err := doc.Decode(&updatedReminder); err == nil {
+		updatedReminder.ID = doc.Id
+		return &updatedReminder, nil
+	}
+	return nil, fmt.Errorf("failed to decode updated reminder: %v", err)
+}
+
+func (s *RemindersService) DeleteReminder(id string) error {
+	_, err := s.Databases.DeleteDocument(
+		s.Config.DatabaseID,
+		s.Config.ColTasks,
+		id,
+	)
+	return err
 }
