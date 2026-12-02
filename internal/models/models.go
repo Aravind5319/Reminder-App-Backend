@@ -27,17 +27,26 @@ type Category struct {
 	Icons string `json:"icons,omitempty"`
 }
 
+type ProgressEntry struct {
+	ID      string `json:"id"`
+	Date    string `json:"date"`
+	Time    string `json:"time"`
+	Note    string `json:"note"`
+	Percent *int   `json:"percent,omitempty"`
+}
+
 type Project struct {
-	ID            string `json:"id"`
-	Title         string `json:"title"`
-	Category      string `json:"category"`
-	Progress      int    `json:"progress"`
-	Subtitle      string `json:"subtitle"`
-	Status        string `json:"status"`
-	StartDate     string `json:"startDate"`
-	TargetDate    string `json:"targetDate"`
-	CompletedDate string `json:"completedDate,omitempty"`
-	Thumbnail     string `json:"thumbnail"`
+	ID              string          `json:"id"`
+	Title           string          `json:"title"`
+	Category        string          `json:"category"`
+	Progress        int             `json:"progress"`
+	ProgressEntries []ProgressEntry `json:"progressEntries"`
+	Subtitle        string          `json:"subtitle"`
+	Status          string          `json:"status"`
+	StartDate       string          `json:"startDate"`
+	TargetDate      string          `json:"targetDate"`
+	CompletedDate   string          `json:"completedDate,omitempty"`
+	Thumbnail       string          `json:"thumbnail"`
 }
 
 type AppwriteProject struct {

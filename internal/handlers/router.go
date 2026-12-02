@@ -220,6 +220,40 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
 		return responses.Success(nil)
+	case "projects.addProgress":
+		var payload struct {
+			ID      string `json:"id"`
+			Date    string `json:"date"`
+			Time    string `json:"time"`
+			Note    string `json:"note"`
+			Percent *int   `json:"percent,omitempty"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" || payload.Note == "" {
+			return responses.Error("INVALID_PAYLOAD", "Project ID and progress note are required")
+		}
+		data, err := r.ProjectsService.AddProgressEntry(payload.ID, models.ProgressEntry{
+			Date:    payload.Date,
+			Time:    payload.Time,
+			Note:    payload.Note,
+			Percent: payload.Percent,
+		})
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "projects.deleteProgress":
+		var payload struct {
+			ID      string `json:"id"`
+			EntryID string `json:"entryId"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" || payload.EntryID == "" {
+			return responses.Error("INVALID_PAYLOAD", "Project ID and entryId are required")
+		}
+		data, err := r.ProjectsService.DeleteProgressEntry(payload.ID, payload.EntryID)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
 	case "records.list":
 		data, err := r.RecordsService.ListRecords()
 		if err != nil {

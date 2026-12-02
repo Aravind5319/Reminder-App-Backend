@@ -1,6 +1,7 @@
 package services
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -24,13 +25,76 @@ func NewProjectsService(cfg *config.Config, db *databases.Databases) *ProjectsSe
 	}
 }
 
-func mapAppwriteProject(id string, p models.AppwriteProject) models.Project {
-	progressInt, _ := strconv.Atoi(strings.TrimSpace(p.Progress))
-	if progressInt < 0 {
-		progressInt = 0
-	} else if progressInt > 100 {
-		progressInt = 100
+type storedProgressPayload struct {
+	Percent int                    `json:"percent"`
+	Entries []models.ProgressEntry `json:"entries"`
+}
+
+func clampPercent(p int) int {
+	if p < 0 {
+		return 0
 	}
+	if p > 100 {
+		return 100
+	}
+	return p
+}
+
+func parseStoredProgress(raw string) (int, []models.ProgressEntry) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return 0, []models.ProgressEntry{}
+	}
+
+	if strings.HasPrefix(trimmed, "{") {
+		var payload storedProgressPayload
+		if err := json.Unmarshal([]byte(trimmed), &payload); err == nil {
+			entries := payload.Entries
+			if entries == nil {
+				entries = []models.ProgressEntry{}
+			}
+			return clampPercent(payload.Percent), entries
+		}
+	}
+
+	if strings.HasPrefix(trimmed, "[") {
+		var entries []models.ProgressEntry
+		if err := json.Unmarshal([]byte(trimmed), &entries); err == nil {
+			if entries == nil {
+				entries = []models.ProgressEntry{}
+			}
+			percent := 0
+			for i := len(entries) - 1; i >= 0; i-- {
+				if entries[i].Percent != nil {
+					percent = clampPercent(*entries[i].Percent)
+					break
+				}
+			}
+			return percent, entries
+		}
+	}
+
+	progressInt, _ := strconv.Atoi(trimmed)
+	return clampPercent(progressInt), []models.ProgressEntry{}
+}
+
+func encodeStoredProgress(percent int, entries []models.ProgressEntry) string {
+	if entries == nil {
+		entries = []models.ProgressEntry{}
+	}
+	payload := storedProgressPayload{
+		Percent: clampPercent(percent),
+		Entries: entries,
+	}
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Sprintf("%d", clampPercent(percent))
+	}
+	return string(encoded)
+}
+
+func mapAppwriteProject(id string, p models.AppwriteProject) models.Project {
+	progressInt, entries := parseStoredProgress(p.Progress)
 
 	status := p.Status
 	if status == "ongoing" || status == "Ongoing" || status == "" {
@@ -38,16 +102,17 @@ func mapAppwriteProject(id string, p models.AppwriteProject) models.Project {
 	}
 
 	return models.Project{
-		ID:            id,
-		Title:         p.Name,
-		Subtitle:      p.Description,
-		Category:      p.CategoryID,
-		Status:        status,
-		Progress:      progressInt,
-		StartDate:     p.StartDate,
-		TargetDate:    p.TargetDate,
-		CompletedDate: p.CompletedDate,
-		Thumbnail:     p.Thumbnail,
+		ID:              id,
+		Title:           p.Name,
+		Subtitle:        p.Description,
+		Category:        p.CategoryID,
+		Status:          status,
+		Progress:        progressInt,
+		ProgressEntries: entries,
+		StartDate:       p.StartDate,
+		TargetDate:      p.TargetDate,
+		CompletedDate:   p.CompletedDate,
+		Thumbnail:       p.Thumbnail,
 	}
 }
 
@@ -81,19 +146,15 @@ func (s *ProjectsService) CreateProject(req models.Project) (*models.Project, er
 		status = "Active"
 	}
 
-	progress := req.Progress
-	if progress < 0 {
-		progress = 0
-	} else if progress > 100 {
-		progress = 100
-	}
+	progress := clampPercent(req.Progress)
+	encodedProgress := encodeStoredProgress(progress, req.ProgressEntries)
 
 	appwriteReq := map[string]interface{}{
 		"name":        req.Title,
 		"description": req.Subtitle,
 		"categoryId":  req.Category,
 		"status":      status,
-		"progress":    fmt.Sprintf("%d", progress),
+		"progress":    encodedProgress,
 	}
 
 	if req.StartDate != "" {
@@ -179,27 +240,45 @@ func (s *ProjectsService) UpdateProject(id string, req map[string]interface{}) (
 		}
 	}
 
-	if v, ok := req["progress"]; ok {
-		switch val := v.(type) {
-		case float64:
-			p := int(val)
-			if p < 0 {
-				p = 0
-			} else if p > 100 {
-				p = 100
+	// Handle progress & progressEntries while preserving existing logs when only percent changes
+	_, hasProgress := req["progress"]
+	_, hasEntries := req["progressEntries"]
+	if hasProgress || hasEntries {
+		currentPercent := 0
+		currentEntries := []models.ProgressEntry{}
+
+		if existing, err := s.GetProject(id); err == nil {
+			currentPercent = existing.Progress
+			if existing.ProgressEntries != nil {
+				currentEntries = existing.ProgressEntries
 			}
-			updateData["progress"] = fmt.Sprintf("%d", p)
-		case int:
-			p := val
-			if p < 0 {
-				p = 0
-			} else if p > 100 {
-				p = 100
-			}
-			updateData["progress"] = fmt.Sprintf("%d", p)
-		case string:
-			updateData["progress"] = val
 		}
+
+		if hasProgress {
+			switch val := req["progress"].(type) {
+			case float64:
+				currentPercent = clampPercent(int(val))
+			case int:
+				currentPercent = clampPercent(val)
+			case string:
+				p, parsedEntries := parseStoredProgress(val)
+				currentPercent = p
+				if !hasEntries && len(parsedEntries) > 0 {
+					currentEntries = parsedEntries
+				}
+			}
+		}
+
+		if hasEntries {
+			if rawBytes, err := json.Marshal(req["progressEntries"]); err == nil {
+				var parsed []models.ProgressEntry
+				if err := json.Unmarshal(rawBytes, &parsed); err == nil {
+					currentEntries = parsed
+				}
+			}
+		}
+
+		updateData["progress"] = encodeStoredProgress(currentPercent, currentEntries)
 	}
 
 	if v, ok := req["startDate"].(string); ok {
@@ -236,6 +315,90 @@ func (s *ProjectsService) UpdateProject(id string, req map[string]interface{}) (
 		s.Config.ColProjects,
 		id,
 		s.Databases.WithUpdateDocumentData(updateData),
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	var p models.AppwriteProject
+	if err := doc.Decode(&p); err != nil {
+		return nil, err
+	}
+
+	project := mapAppwriteProject(doc.Id, p)
+	return &project, nil
+}
+
+func (s *ProjectsService) AddProgressEntry(id string, entry models.ProgressEntry) (*models.Project, error) {
+	existing, err := s.GetProject(id)
+	if err != nil {
+		return nil, err
+	}
+
+	if entry.ID == "" {
+		entry.ID = fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	if entry.Date == "" {
+		entry.Date = time.Now().Format("2006-01-02")
+	}
+	if entry.Time == "" {
+		entry.Time = time.Now().Format("15:04")
+	}
+
+	nextPercent := existing.Progress
+	if entry.Percent != nil {
+		clamped := clampPercent(*entry.Percent)
+		entry.Percent = &clamped
+		nextPercent = clamped
+	}
+
+	entries := append([]models.ProgressEntry{entry}, existing.ProgressEntries...)
+	encoded := encodeStoredProgress(nextPercent, entries)
+
+	updateData := map[string]interface{}{
+		"progress": encoded,
+	}
+
+	doc, err := s.Databases.UpdateDocument(
+		s.Config.DatabaseID,
+		s.Config.ColProjects,
+		id,
+		s.Databases.WithUpdateDocumentData(updateData),
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	var p models.AppwriteProject
+	if err := doc.Decode(&p); err != nil {
+		return nil, err
+	}
+
+	project := mapAppwriteProject(doc.Id, p)
+	return &project, nil
+}
+
+func (s *ProjectsService) DeleteProgressEntry(id, entryID string) (*models.Project, error) {
+	existing, err := s.GetProject(id)
+	if err != nil {
+		return nil, err
+	}
+
+	filtered := make([]models.ProgressEntry, 0, len(existing.ProgressEntries))
+	for _, item := range existing.ProgressEntries {
+		if item.ID != entryID {
+			filtered = append(filtered, item)
+		}
+	}
+
+	encoded := encodeStoredProgress(existing.Progress, filtered)
+	doc, err := s.Databases.UpdateDocument(
+		s.Config.DatabaseID,
+		s.Config.ColProjects,
+		id,
+		s.Databases.WithUpdateDocumentData(map[string]interface{}{
+			"progress": encoded,
+		}),
 	)
 	if err != nil {
 		return nil, err
