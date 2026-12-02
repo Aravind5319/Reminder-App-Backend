@@ -21,10 +21,10 @@ func NewRemindersService(cfg *config.Config, db *databases.Databases) *Reminders
 }
 
 func (s *RemindersService) ListReminders() ([]models.Reminder, error) {
-	// Query Appwrite
+	// Query Appwrite reminders collection
 	response, err := s.Databases.ListDocuments(
 		s.Config.DatabaseID,
-		s.Config.ColTasks,
+		s.Config.ColReminders,
 	)
 	if err != nil {
 		return nil, err
@@ -37,27 +37,119 @@ func (s *RemindersService) ListReminders() ([]models.Reminder, error) {
 		return nil, fmt.Errorf("failed to decode list: %w", err)
 	}
 
+	if customList.Documents == nil {
+		customList.Documents = []models.Reminder{}
+	}
+
 	for i := range customList.Documents {
 		customList.Documents[i].ID = response.Documents[i].Id
+	}
+
+	// Best-effort enrichment from tasks collection if taskId references a task document
+	if s.Config.ColTasks != "" && len(customList.Documents) > 0 {
+		if tasksResp, err := s.Databases.ListDocuments(s.Config.DatabaseID, s.Config.ColTasks); err == nil {
+			var taskDocs struct {
+				Documents []struct {
+					Title      string `json:"title"`
+					Name       string `json:"name"`
+					Category   string `json:"category"`
+					CategoryID string `json:"categoryId"`
+					Status     string `json:"status"`
+				} `json:"documents"`
+			}
+			if err := tasksResp.Decode(&taskDocs); err == nil {
+				taskMap := make(map[string]struct {
+					title    string
+					category string
+					status   string
+				}, len(taskDocs.Documents))
+				for i, t := range taskDocs.Documents {
+					title := t.Title
+					if title == "" {
+						title = t.Name
+					}
+					category := t.Category
+					if category == "" {
+						category = t.CategoryID
+					}
+					taskMap[tasksResp.Documents[i].Id] = struct {
+						title    string
+						category string
+						status   string
+					}{title: title, category: category, status: t.Status}
+				}
+				for i := range customList.Documents {
+					if info, ok := taskMap[customList.Documents[i].TaskId]; ok {
+						if customList.Documents[i].Title == "" {
+							customList.Documents[i].Title = info.title
+						}
+						if customList.Documents[i].Category == "" {
+							customList.Documents[i].Category = info.category
+						}
+						if customList.Documents[i].Status == "" {
+							customList.Documents[i].Status = info.status
+						}
+					}
+				}
+			}
+		}
 	}
 
 	return customList.Documents, nil
 }
 
+func (s *RemindersService) GetReminder(id string) (*models.Reminder, error) {
+	doc, err := s.Databases.GetDocument(
+		s.Config.DatabaseID,
+		s.Config.ColReminders,
+		id,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	var reminder models.Reminder
+	if err := doc.Decode(&reminder); err != nil {
+		return nil, fmt.Errorf("failed to decode reminder: %w", err)
+	}
+	reminder.ID = doc.Id
+	return &reminder, nil
+}
+
 func (s *RemindersService) CreateReminder(req models.Reminder) (*models.Reminder, error) {
-	// Appwrite expects a map for the document data
+	reminderType := req.Type
+	if reminderType == "" {
+		reminderType = "Push"
+	}
+	repeatType := req.RepeatType
+	if repeatType == "" {
+		repeatType = "None"
+	}
+	snoozeMinutes := req.SnoozeMinutes
+	if snoozeMinutes == "" {
+		snoozeMinutes = "10"
+	}
+	isEnabled := req.IsEnabled
+	if isEnabled == "" {
+		isEnabled = "true"
+	}
+
 	data := map[string]interface{}{
-		"title":    req.Title,
-		"time":     req.Time,
-		"date":     req.Date,
-		"category": req.Category,
-		"status":   req.Status,
-		"priority": req.Priority,
+		"taskId":        req.TaskId,
+		"reminderTime":  req.ReminderTime,
+		"type":          reminderType,
+		"repeatType":    repeatType,
+		"snoozeMinutes": snoozeMinutes,
+		"isEnabled":     isEnabled,
+	}
+
+	if req.LastTriggeredAt != "" {
+		data["lastTriggeredAt"] = req.LastTriggeredAt
 	}
 
 	doc, err := s.Databases.CreateDocument(
 		s.Config.DatabaseID,
-		s.Config.ColTasks,
+		s.Config.ColReminders,
 		"unique()",
 		data,
 	)
@@ -74,11 +166,28 @@ func (s *RemindersService) CreateReminder(req models.Reminder) (*models.Reminder
 }
 
 func (s *RemindersService) UpdateReminder(id string, req map[string]interface{}) (*models.Reminder, error) {
+	allowedKeys := map[string]bool{
+		"taskId":          true,
+		"reminderTime":    true,
+		"type":            true,
+		"repeatType":      true,
+		"snoozeMinutes":   true,
+		"isEnabled":       true,
+		"lastTriggeredAt": true,
+	}
+
+	updateData := make(map[string]interface{})
+	for k, v := range req {
+		if allowedKeys[k] {
+			updateData[k] = v
+		}
+	}
+
 	doc, err := s.Databases.UpdateDocument(
 		s.Config.DatabaseID,
-		s.Config.ColTasks,
+		s.Config.ColReminders,
 		id,
-		req,
+		s.Databases.WithUpdateDocumentData(updateData),
 	)
 	if err != nil {
 		return nil, err
@@ -95,7 +204,7 @@ func (s *RemindersService) UpdateReminder(id string, req map[string]interface{})
 func (s *RemindersService) DeleteReminder(id string) error {
 	_, err := s.Databases.DeleteDocument(
 		s.Config.DatabaseID,
-		s.Config.ColTasks,
+		s.Config.ColReminders,
 		id,
 	)
 	return err

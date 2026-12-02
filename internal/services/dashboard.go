@@ -42,17 +42,21 @@ func (s *DashboardService) GetDashboardData() (*models.DashboardData, error) {
 	}
 
 	for _, r := range reminders {
-		// Populate stats based on status
+		isDisabled := r.IsEnabled == "false" || r.IsEnabled == "0"
 		switch r.Status {
-		case "TODO":
-			data.Stats.Todo++
 		case "IN_PROGRESS":
 			data.Stats.InProgress++
 		case "WAITING":
 			data.Stats.Waiting++
+		case "DONE", "completed":
+			// Completed reminders are not counted in pending buckets
+		default:
+			if !isDisabled {
+				data.Stats.Todo++
+			}
 		}
 
-		if r.Priority {
+		if !isDisabled && len(data.PriorityTasks) < 5 {
 			data.PriorityTasks = append(data.PriorityTasks, r)
 		}
 	}

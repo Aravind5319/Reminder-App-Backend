@@ -65,6 +65,18 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
 		return responses.Success(data)
+	case "reminders.get":
+		var payload struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" {
+			return responses.Error("INVALID_PAYLOAD", "Reminder ID is required")
+		}
+		data, err := r.RemindersService.GetReminder(payload.ID)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
 	case "reminders.create":
 		var payload models.Reminder
 		if err := json.Unmarshal(req.Payload, &payload); err != nil {
@@ -98,7 +110,7 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 			return responses.Error("INVALID_PAYLOAD", "Reminder ID is required")
 		}
 		updatePayload := map[string]interface{}{
-			"status": "DONE",
+			"isEnabled": "false",
 		}
 		data, err := r.RemindersService.UpdateReminder(payload.ID, updatePayload)
 		if err != nil {

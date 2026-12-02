@@ -1,19 +1,24 @@
 package models
 
 type Reminder struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Time     string `json:"time"`
-	Date     string `json:"date"`
-	Category string `json:"category"`
-	Status   string `json:"status"`
-	Priority bool   `json:"priority"`
+	ID              string `json:"id"`
+	TaskId          string `json:"taskId"`
+	ReminderTime    string `json:"reminderTime"`
+	Type            string `json:"type"`
+	RepeatType      string `json:"repeatType"`
+	SnoozeMinutes   string `json:"snoozeMinutes"`
+	IsEnabled       string `json:"isEnabled"`
+	LastTriggeredAt string `json:"lastTriggeredAt,omitempty"`
+	Title           string `json:"title,omitempty"`
+	Category        string `json:"category,omitempty"`
+	Status          string `json:"status,omitempty"`
 }
 
 type Category struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
 	Color string `json:"color"`
+	Icons string `json:"icons,omitempty"`
 }
 
 type Project struct {
