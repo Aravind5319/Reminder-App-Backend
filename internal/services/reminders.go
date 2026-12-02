@@ -119,15 +119,7 @@ func (s *RemindersService) GetReminder(id string) (*models.Reminder, error) {
 func (s *RemindersService) CreateReminder(req models.Reminder) (*models.Reminder, error) {
 	reminderType := req.Type
 	if reminderType == "" {
-		reminderType = "Push"
-	}
-	repeatType := req.RepeatType
-	if repeatType == "" {
-		repeatType = "None"
-	}
-	snoozeMinutes := req.SnoozeMinutes
-	if snoozeMinutes == "" {
-		snoozeMinutes = "10"
+		reminderType = "Notification"
 	}
 	isEnabled := req.IsEnabled
 	if isEnabled == "" {
@@ -135,16 +127,10 @@ func (s *RemindersService) CreateReminder(req models.Reminder) (*models.Reminder
 	}
 
 	data := map[string]interface{}{
-		"taskId":        req.TaskId,
-		"reminderTime":  req.ReminderTime,
-		"type":          reminderType,
-		"repeatType":    repeatType,
-		"snoozeMinutes": snoozeMinutes,
-		"isEnabled":     isEnabled,
-	}
-
-	if req.LastTriggeredAt != "" {
-		data["lastTriggeredAt"] = req.LastTriggeredAt
+		"taskId":       req.TaskId,
+		"reminderTime": req.ReminderTime,
+		"type":         reminderType,
+		"isEnabled":    isEnabled,
 	}
 
 	doc, err := s.Databases.CreateDocument(
@@ -167,13 +153,10 @@ func (s *RemindersService) CreateReminder(req models.Reminder) (*models.Reminder
 
 func (s *RemindersService) UpdateReminder(id string, req map[string]interface{}) (*models.Reminder, error) {
 	allowedKeys := map[string]bool{
-		"taskId":          true,
-		"reminderTime":    true,
-		"type":            true,
-		"repeatType":      true,
-		"snoozeMinutes":   true,
-		"isEnabled":       true,
-		"lastTriggeredAt": true,
+		"taskId":       true,
+		"reminderTime": true,
+		"type":         true,
+		"isEnabled":    true,
 	}
 
 	updateData := make(map[string]interface{})

@@ -35,7 +35,7 @@ func (s *StatsService) GetStats() (*models.StatsData, error) {
 
 	tasksCompleted := 0
 	for _, r := range reminders {
-		if r.IsEnabled == "false" || r.Status == "DONE" || r.Status == "completed" {
+		if r.IsEnabled == "completed" || r.IsEnabled == "false" || r.Status == "DONE" || r.Status == "completed" {
 			tasksCompleted++
 		}
 	}

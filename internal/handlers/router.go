@@ -16,10 +16,11 @@ type RequestPayload struct {
 }
 
 type Router struct {
-	Config           *config.Config
-	RemindersService *services.RemindersService
-	ProjectsService  *services.ProjectsService
-	RecordsService   *services.RecordsService
+	Config            *config.Config
+	RemindersService  *services.RemindersService
+	TasksService      *services.TasksService
+	ProjectsService   *services.ProjectsService
+	RecordsService    *services.RecordsService
 	DashboardService  *services.DashboardService
 	StatsService      *services.StatsService
 	CategoriesService *services.CategoriesService
@@ -30,9 +31,10 @@ func NewRouter(cfg *config.Config) *Router {
 	db := appwrite.NewDatabases(client)
 	
 	return &Router{
-		Config:           cfg,
-		RemindersService: services.NewRemindersService(cfg, db),
-		ProjectsService:  services.NewProjectsService(cfg, db),
+		Config:            cfg,
+		RemindersService:  services.NewRemindersService(cfg, db),
+		TasksService:      services.NewTasksService(cfg, db),
+		ProjectsService:   services.NewProjectsService(cfg, db),
 		RecordsService:    services.NewRecordsService(cfg, db),
 		DashboardService:  services.NewDashboardService(cfg, db),
 		StatsService:      services.NewStatsService(cfg, db),
@@ -55,6 +57,12 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		return responses.Success("pong")
 	case "categories.list":
 		data, err := r.CategoriesService.ListCategories()
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "tasks.list":
+		data, err := r.TasksService.ListTasks()
 		if err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
@@ -110,7 +118,7 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 			return responses.Error("INVALID_PAYLOAD", "Reminder ID is required")
 		}
 		updatePayload := map[string]interface{}{
-			"isEnabled": "false",
+			"isEnabled": "completed",
 		}
 		data, err := r.RemindersService.UpdateReminder(payload.ID, updatePayload)
 		if err != nil {

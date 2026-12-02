@@ -42,7 +42,7 @@ func (s *DashboardService) GetDashboardData() (*models.DashboardData, error) {
 	}
 
 	for _, r := range reminders {
-		isDisabled := r.IsEnabled == "false" || r.IsEnabled == "0"
+		isDisabled := r.IsEnabled == "completed" || r.IsEnabled == "false" || r.IsEnabled == "0"
 		switch r.Status {
 		case "IN_PROGRESS":
 			data.Stats.InProgress++
