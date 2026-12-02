@@ -180,6 +180,46 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
 		return responses.Success(data)
+	case "projects.complete":
+		var payload struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" {
+			return responses.Error("INVALID_PAYLOAD", "Project ID is required")
+		}
+		data, err := r.ProjectsService.UpdateProject(payload.ID, map[string]interface{}{
+			"status":   "Completed",
+			"progress": 100,
+		})
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "projects.archive":
+		var payload struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" {
+			return responses.Error("INVALID_PAYLOAD", "Project ID is required")
+		}
+		data, err := r.ProjectsService.UpdateProject(payload.ID, map[string]interface{}{
+			"status": "Archived",
+		})
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "projects.delete":
+		var payload struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" {
+			return responses.Error("INVALID_PAYLOAD", "Project ID is required")
+		}
+		if err := r.ProjectsService.DeleteProject(payload.ID); err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(nil)
 	case "records.list":
 		data, err := r.RecordsService.ListRecords()
 		if err != nil {
