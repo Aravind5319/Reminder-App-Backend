@@ -47,19 +47,21 @@ type Project struct {
 	TargetDate      string          `json:"targetDate"`
 	CompletedDate   string          `json:"completedDate,omitempty"`
 	Thumbnail       string          `json:"thumbnail"`
+	Docs            []string        `json:"docs"`
 }
 
 type AppwriteProject struct {
-	ID            string `json:"$id,omitempty"`
-	Name          string `json:"name"`
-	Description   string `json:"description"`
-	CategoryID    string `json:"categoryId"`
-	Status        string `json:"status"`
-	Progress      string `json:"progress"`
-	StartDate     string `json:"startDate"`
-	TargetDate    string `json:"targetDate"`
-	CompletedDate string `json:"completedDate"`
-	Thumbnail     string `json:"thumbnail"`
+	ID            string   `json:"$id,omitempty"`
+	Name          string   `json:"name"`
+	Description   string   `json:"description"`
+	CategoryID    string   `json:"categoryId"`
+	Status        string   `json:"status"`
+	Progress      string   `json:"progress"`
+	StartDate     string   `json:"startDate"`
+	TargetDate    string   `json:"targetDate"`
+	CompletedDate string   `json:"completedDate"`
+	Thumbnail     string   `json:"thumbnail"`
+	Docs          []string `json:"docs"`
 }
 
 type RecordItem struct {

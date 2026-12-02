@@ -8,6 +8,7 @@ import (
 	"github.com/appwrite/sdk-for-go/appwrite"
 	"github.com/appwrite/sdk-for-go/client"
 	"github.com/appwrite/sdk-for-go/databases"
+	"github.com/appwrite/sdk-for-go/storage"
 )
 
 func NewClient(cfg *config.Config) client.Client {
@@ -21,4 +22,8 @@ func NewClient(cfg *config.Config) client.Client {
 
 func NewDatabases(clt client.Client) *databases.Databases {
 	return appwrite.NewDatabases(clt)
+}
+
+func NewStorage(clt client.Client) *storage.Storage {
+	return appwrite.NewStorage(clt)
 }

@@ -24,11 +24,13 @@ type Router struct {
 	DashboardService  *services.DashboardService
 	StatsService      *services.StatsService
 	CategoriesService *services.CategoriesService
+	StorageService    *services.StorageService
 }
 
 func NewRouter(cfg *config.Config) *Router {
 	client := appwrite.NewClient(cfg)
 	db := appwrite.NewDatabases(client)
+	st := appwrite.NewStorage(client)
 	
 	return &Router{
 		Config:            cfg,
@@ -39,6 +41,7 @@ func NewRouter(cfg *config.Config) *Router {
 		DashboardService:  services.NewDashboardService(cfg, db),
 		StatsService:      services.NewStatsService(cfg, db),
 		CategoriesService: services.NewCategoriesService(cfg, db),
+		StorageService:    services.NewStorageService(cfg, st),
 	}
 }
 
@@ -252,6 +255,45 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		data, err := r.ProjectsService.DeleteProgressEntry(payload.ID, payload.EntryID)
 		if err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "projects.addDoc":
+		var payload struct {
+			ID  string `json:"id"`
+			URL string `json:"url"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" || payload.URL == "" {
+			return responses.Error("INVALID_PAYLOAD", "Project ID and document URL are required")
+		}
+		data, err := r.ProjectsService.AddDoc(payload.ID, payload.URL)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "projects.removeDoc":
+		var payload struct {
+			ID  string `json:"id"`
+			URL string `json:"url"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" || payload.URL == "" {
+			return responses.Error("INVALID_PAYLOAD", "Project ID and document URL are required")
+		}
+		data, err := r.ProjectsService.RemoveDoc(payload.ID, payload.URL)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "storage.upload":
+		var payload struct {
+			FileName   string `json:"fileName"`
+			DataBase64 string `json:"dataBase64"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.DataBase64 == "" {
+			return responses.Error("INVALID_PAYLOAD", "fileName and dataBase64 are required")
+		}
+		data, err := r.StorageService.UploadBase64File(payload.FileName, payload.DataBase64)
+		if err != nil {
+			return responses.Error("STORAGE_ERROR", err.Error())
 		}
 		return responses.Success(data)
 	case "records.list":

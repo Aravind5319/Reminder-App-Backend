@@ -101,6 +101,11 @@ func mapAppwriteProject(id string, p models.AppwriteProject) models.Project {
 		status = "Active"
 	}
 
+	docs := p.Docs
+	if docs == nil {
+		docs = []string{}
+	}
+
 	return models.Project{
 		ID:              id,
 		Title:           p.Name,
@@ -113,6 +118,7 @@ func mapAppwriteProject(id string, p models.AppwriteProject) models.Project {
 		TargetDate:      p.TargetDate,
 		CompletedDate:   p.CompletedDate,
 		Thumbnail:       p.Thumbnail,
+		Docs:            docs,
 	}
 }
 
@@ -170,6 +176,12 @@ func (s *ProjectsService) CreateProject(req models.Project) (*models.Project, er
 	}
 	if isValidHttpURL(req.Thumbnail) {
 		appwriteReq["thumbnail"] = strings.TrimSpace(req.Thumbnail)
+	}
+	if len(req.Docs) > 0 {
+		validDocs := filterValidHttpURLs(req.Docs)
+		if len(validDocs) > 0 {
+			appwriteReq["docs"] = validDocs
+		}
 	}
 
 	doc, err := s.Databases.CreateDocument(
@@ -309,6 +321,14 @@ func (s *ProjectsService) UpdateProject(id string, req map[string]interface{}) (
 			updateData["thumbnail"] = strings.TrimSpace(v)
 		}
 	}
+	if rawDocs, ok := req["docs"]; ok {
+		if rawBytes, err := json.Marshal(rawDocs); err == nil {
+			var parsedDocs []string
+			if err := json.Unmarshal(rawBytes, &parsedDocs); err == nil {
+				updateData["docs"] = filterValidHttpURLs(parsedDocs)
+			}
+		}
+	}
 
 	doc, err := s.Databases.UpdateDocument(
 		s.Config.DatabaseID,
@@ -413,6 +433,81 @@ func (s *ProjectsService) DeleteProgressEntry(id, entryID string) (*models.Proje
 	return &project, nil
 }
 
+func (s *ProjectsService) AddDoc(id, docURL string) (*models.Project, error) {
+	if !isValidHttpURL(docURL) {
+		return nil, fmt.Errorf("invalid document URL")
+	}
+
+	existing, err := s.GetProject(id)
+	if err != nil {
+		return nil, err
+	}
+
+	cleanURL := strings.TrimSpace(docURL)
+	docs := make([]string, 0, len(existing.Docs)+1)
+	for _, d := range existing.Docs {
+		if d != cleanURL {
+			docs = append(docs, d)
+		}
+	}
+	docs = append(docs, cleanURL)
+
+	doc, err := s.Databases.UpdateDocument(
+		s.Config.DatabaseID,
+		s.Config.ColProjects,
+		id,
+		s.Databases.WithUpdateDocumentData(map[string]interface{}{
+			"docs": docs,
+		}),
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	var p models.AppwriteProject
+	if err := doc.Decode(&p); err != nil {
+		return nil, err
+	}
+
+	project := mapAppwriteProject(doc.Id, p)
+	return &project, nil
+}
+
+func (s *ProjectsService) RemoveDoc(id, docURL string) (*models.Project, error) {
+	existing, err := s.GetProject(id)
+	if err != nil {
+		return nil, err
+	}
+
+	cleanURL := strings.TrimSpace(docURL)
+	filtered := make([]string, 0, len(existing.Docs))
+	for _, d := range existing.Docs {
+		if d != cleanURL {
+			filtered = append(filtered, d)
+		}
+	}
+
+	doc, err := s.Databases.UpdateDocument(
+		s.Config.DatabaseID,
+		s.Config.ColProjects,
+		id,
+		s.Databases.WithUpdateDocumentData(map[string]interface{}{
+			"docs": filtered,
+		}),
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	var p models.AppwriteProject
+	if err := doc.Decode(&p); err != nil {
+		return nil, err
+	}
+
+	project := mapAppwriteProject(doc.Id, p)
+	return &project, nil
+}
+
 func (s *ProjectsService) DeleteProject(id string) error {
 	_, err := s.Databases.DeleteDocument(
 		s.Config.DatabaseID,
@@ -433,4 +528,14 @@ func formatToAppwriteDate(dateStr string) string {
 func isValidHttpURL(raw string) bool {
 	trimmed := strings.TrimSpace(raw)
 	return strings.HasPrefix(trimmed, "http://") || strings.HasPrefix(trimmed, "https://")
+}
+
+func filterValidHttpURLs(urls []string) []string {
+	res := make([]string, 0, len(urls))
+	for _, u := range urls {
+		if isValidHttpURL(u) {
+			res = append(res, strings.TrimSpace(u))
+		}
+	}
+	return res
 }
