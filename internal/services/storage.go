@@ -30,6 +30,21 @@ type UploadFileResult struct {
 	URL    string `json:"url"`
 }
 
+type FileMetaResult struct {
+	FileID   string `json:"fileId"`
+	Name     string `json:"name"`
+	MimeType string `json:"mimeType"`
+	Size     int    `json:"size"`
+}
+
+type FileDataResult struct {
+	FileID     string `json:"fileId"`
+	Name       string `json:"name"`
+	MimeType   string `json:"mimeType"`
+	Size       int    `json:"size"`
+	DataBase64 string `json:"dataBase64"`
+}
+
 func (s *StorageService) UploadBase64File(fileName string, base64Data string) (*UploadFileResult, error) {
 	if s.Config.StorageBucketID == "" {
 		return nil, fmt.Errorf("storage bucket ID is not configured")
@@ -87,5 +102,52 @@ func (s *StorageService) UploadBase64File(fileName string, base64Data string) (*
 	return &UploadFileResult{
 		FileID: uploaded.Id,
 		URL:    viewURL,
+	}, nil
+}
+
+func (s *StorageService) GetFileMeta(fileID string) (*FileMetaResult, error) {
+	if s.Config.StorageBucketID == "" {
+		return nil, fmt.Errorf("storage bucket ID is not configured")
+	}
+
+	meta, err := s.Storage.GetFile(s.Config.StorageBucketID, fileID)
+	if err != nil {
+		return nil, err
+	}
+
+	return &FileMetaResult{
+		FileID:   meta.Id,
+		Name:     meta.Name,
+		MimeType: meta.MimeType,
+		Size:     meta.SizeOriginal,
+	}, nil
+}
+
+func (s *StorageService) GetFileData(fileID string) (*FileDataResult, error) {
+	if s.Config.StorageBucketID == "" {
+		return nil, fmt.Errorf("storage bucket ID is not configured")
+	}
+
+	meta, err := s.Storage.GetFile(s.Config.StorageBucketID, fileID)
+	if err != nil {
+		return nil, err
+	}
+
+	rawPtr, err := s.Storage.GetFileView(s.Config.StorageBucketID, fileID)
+	if err != nil {
+		return nil, err
+	}
+
+	var encoded string
+	if rawPtr != nil {
+		encoded = base64.StdEncoding.EncodeToString(*rawPtr)
+	}
+
+	return &FileDataResult{
+		FileID:     meta.Id,
+		Name:       meta.Name,
+		MimeType:   meta.MimeType,
+		Size:       meta.SizeOriginal,
+		DataBase64: encoded,
 	}, nil
 }

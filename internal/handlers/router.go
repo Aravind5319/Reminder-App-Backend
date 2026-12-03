@@ -296,6 +296,30 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 			return responses.Error("STORAGE_ERROR", err.Error())
 		}
 		return responses.Success(data)
+	case "storage.getMeta":
+		var payload struct {
+			FileID string `json:"fileId"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.FileID == "" {
+			return responses.Error("INVALID_PAYLOAD", "fileId is required")
+		}
+		data, err := r.StorageService.GetFileMeta(payload.FileID)
+		if err != nil {
+			return responses.Error("STORAGE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "storage.getFileData":
+		var payload struct {
+			FileID string `json:"fileId"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.FileID == "" {
+			return responses.Error("INVALID_PAYLOAD", "fileId is required")
+		}
+		data, err := r.StorageService.GetFileData(payload.FileID)
+		if err != nil {
+			return responses.Error("STORAGE_ERROR", err.Error())
+		}
+		return responses.Success(data)
 	case "records.list":
 		data, err := r.RecordsService.ListRecords()
 		if err != nil {
