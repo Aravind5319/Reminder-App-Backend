@@ -183,6 +183,21 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		if err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
+		if strings.EqualFold(data.Status, "Completed") {
+			record, syncErr := r.RecordsService.UpsertRecordFromProject(data)
+			if syncErr != nil {
+				return responses.Error("DATABASE_ERROR", "Project updated but failed to move to records: "+syncErr.Error())
+			}
+			if delErr := r.ProjectsService.DeleteProject(id); delErr != nil {
+				return responses.Error("DATABASE_ERROR", "Moved to records but failed to remove project: "+delErr.Error())
+			}
+			return responses.Success(map[string]interface{}{
+				"id":             id,
+				"movedToRecords": true,
+				"recordId":       record.ID,
+				"record":         record,
+			})
+		}
 		return responses.Success(data)
 	case "projects.complete":
 		var payload struct {
@@ -198,10 +213,19 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		if err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
-		if _, syncErr := r.RecordsService.UpsertRecordFromProject(data); syncErr != nil {
+		record, syncErr := r.RecordsService.UpsertRecordFromProject(data)
+		if syncErr != nil {
 			return responses.Error("DATABASE_ERROR", "Project completed but failed to save record: "+syncErr.Error())
 		}
-		return responses.Success(data)
+		if delErr := r.ProjectsService.DeleteProject(payload.ID); delErr != nil {
+			return responses.Error("DATABASE_ERROR", "Record saved but failed to remove project: "+delErr.Error())
+		}
+		return responses.Success(map[string]interface{}{
+			"id":             payload.ID,
+			"movedToRecords": true,
+			"recordId":       record.ID,
+			"record":         record,
+		})
 	case "projects.archive":
 		var payload struct {
 			ID string `json:"id"`
@@ -515,6 +539,9 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 				if _, upsertErr := r.RecordsService.UpsertRecordFromProject(&projects[i]); upsertErr != nil {
 					return responses.Error("DATABASE_ERROR", upsertErr.Error())
 				}
+				if delErr := r.ProjectsService.DeleteProject(projects[i].ID); delErr != nil {
+					return responses.Error("DATABASE_ERROR", delErr.Error())
+				}
 				synced++
 			}
 		}
@@ -525,6 +552,21 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		return responses.Success(map[string]interface{}{
 			"synced":  synced,
 			"records": records,
+		})
+	case "records.moveToProject":
+		var payload struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" {
+			return responses.Error("INVALID_PAYLOAD", "Record ID is required")
+		}
+		project, err := r.RecordsService.MoveRecordToProject(payload.ID, r.ProjectsService)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(map[string]interface{}{
+			"movedToProjects": true,
+			"project":         project,
 		})
 	case "dashboard.get":
 		data, err := r.DashboardService.GetDashboardData()

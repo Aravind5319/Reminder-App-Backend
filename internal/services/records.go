@@ -785,6 +785,7 @@ func (s *RecordsService) UpsertRecordFromProject(project *models.Project) (*mode
 					CompletedDate:   completedDate,
 					Entries:         entries,
 					Reflection:      rec.Reflection,
+					Docs:            docs,
 				}
 				return s.UpdateRecord(rec.ID, map[string]interface{}{
 					"title":       project.Title,
@@ -816,4 +817,98 @@ func (s *RecordsService) UpsertRecordFromProject(project *models.Project) (*mode
 		Entries:         entries,
 		Docs:            docs,
 	})
+}
+
+func (s *RecordsService) MoveRecordToProject(id string, projectsSvc *ProjectsService) (*models.Project, error) {
+	rec, err := s.GetRecord(id)
+	if err != nil {
+		return nil, err
+	}
+
+	fallbackDate := strings.TrimSpace(rec.Date)
+	if len(fallbackDate) > 10 {
+		fallbackDate = fallbackDate[:10]
+	}
+	if fallbackDate == "" {
+		fallbackDate = time.Now().Format("2006-01-02")
+	}
+
+	progressEntries := make([]models.ProgressEntry, 0, len(rec.Entries)+1)
+	for _, entry := range rec.Entries {
+		d := strings.TrimSpace(entry.Date)
+		if d == "" {
+			d = fallbackDate
+		}
+		t := strings.TrimSpace(entry.Time)
+		if t == "" {
+			t = "09:00"
+		}
+		note := strings.TrimSpace(entry.Note)
+		if len(entry.Reactions) > 0 {
+			note = fmt.Sprintf("%s [%s]", note, strings.Join(entry.Reactions, ", "))
+		}
+		progressEntries = append(progressEntries, models.ProgressEntry{
+			ID:          entry.ID,
+			Date:        d,
+			Time:        t,
+			Note:        note,
+			Attachments: entry.Attachments,
+		})
+	}
+
+	if rec.Reflection != nil {
+		var reflParts []string
+		if strings.TrimSpace(rec.Reflection.MistakesFaced) != "" {
+			reflParts = append(reflParts, "Mistakes Faced: "+strings.TrimSpace(rec.Reflection.MistakesFaced))
+		}
+		if strings.TrimSpace(rec.Reflection.HowToLevelUp) != "" {
+			reflParts = append(reflParts, "How to Level Up: "+strings.TrimSpace(rec.Reflection.HowToLevelUp))
+		}
+		if len(reflParts) > 0 {
+			progressEntries = append(progressEntries, models.ProgressEntry{
+				ID:   fmt.Sprintf("refl-%d", time.Now().UnixNano()),
+				Date: fallbackDate,
+				Time: "09:00",
+				Note: strings.Join(reflParts, "\n"),
+			})
+		}
+	}
+
+	startDate := strings.TrimSpace(rec.StartDate)
+	if startDate == "" {
+		startDate = fallbackDate
+	}
+
+	description := strings.TrimSpace(rec.Description)
+	if description == "" {
+		description = strings.TrimSpace(rec.Subtitle)
+	}
+
+	category := strings.TrimSpace(rec.CategoryID)
+	if category == "" {
+		category = strings.TrimSpace(rec.Category)
+	}
+
+	createdProject, err := projectsSvc.CreateProject(models.Project{
+		Title:           rec.Title,
+		Subtitle:        description,
+		Category:        category,
+		Status:          "Active",
+		Progress:        0,
+		ProgressEntries: progressEntries,
+		StartDate:       startDate,
+		TargetDate:      strings.TrimSpace(rec.TargetDate),
+		Thumbnail:       strings.TrimSpace(rec.Thumbnail),
+		Docs:            mergeRecordDocs(rec.Docs, rec.Entries),
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	// Remove the record row now that all data, entries, and file URLs live back in Projects
+	if delErr := s.DeleteRecord(id); delErr != nil {
+		return nil, fmt.Errorf("project created (%s) but failed to remove record: %w", createdProject.ID, delErr)
+	}
+
+	return createdProject, nil
 }
