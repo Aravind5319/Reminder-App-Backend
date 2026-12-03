@@ -198,6 +198,9 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		if err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
+		if _, syncErr := r.RecordsService.UpsertRecordFromProject(data); syncErr != nil {
+			return responses.Error("DATABASE_ERROR", "Project completed but failed to save record: "+syncErr.Error())
+		}
 		return responses.Success(data)
 	case "projects.archive":
 		var payload struct {
@@ -222,7 +225,7 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		}
 		if existing, getErr := r.ProjectsService.GetProject(payload.ID); getErr == nil && existing != nil {
 			for _, docURL := range existing.Docs {
-				if delErr := r.StorageService.DeleteFileByURL(docURL); delErr != nil {
+				if delErr := r.deleteStorageIfUnreferenced(docURL, payload.ID, ""); delErr != nil {
 					return responses.Error("STORAGE_ERROR", delErr.Error())
 				}
 			}
@@ -265,7 +268,7 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		if existing, getErr := r.ProjectsService.GetProject(payload.ID); getErr == nil && existing != nil {
 			orphaned := services.CollectOrphanedEntryDocs(existing, payload.EntryID)
 			for _, u := range orphaned {
-				if delErr := r.StorageService.DeleteFileByURL(u); delErr != nil {
+				if delErr := r.deleteStorageIfUnreferenced(u, payload.ID, ""); delErr != nil {
 					return responses.Error("STORAGE_ERROR", delErr.Error())
 				}
 			}
@@ -296,7 +299,7 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" || payload.URL == "" {
 			return responses.Error("INVALID_PAYLOAD", "Project ID and document URL are required")
 		}
-		if err := r.StorageService.DeleteFileByURL(payload.URL); err != nil {
+		if err := r.deleteStorageIfUnreferenced(payload.URL, payload.ID, ""); err != nil {
 			return responses.Error("STORAGE_ERROR", err.Error())
 		}
 		data, err := r.ProjectsService.RemoveDoc(payload.ID, payload.URL)
@@ -412,15 +415,115 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" {
 			return responses.Error("INVALID_PAYLOAD", "Record ID is required")
 		}
-		if existing, getErr := r.RecordsService.GetRecord(payload.ID); getErr == nil && existing != nil && existing.Thumbnail != "" {
-			if delErr := r.StorageService.DeleteFileByURL(existing.Thumbnail); delErr != nil {
-				return responses.Error("STORAGE_ERROR", delErr.Error())
+		if existing, getErr := r.RecordsService.GetRecord(payload.ID); getErr == nil && existing != nil {
+			for _, docURL := range existing.Docs {
+				if delErr := r.deleteStorageIfUnreferenced(docURL, "", payload.ID); delErr != nil {
+					return responses.Error("STORAGE_ERROR", delErr.Error())
+				}
+			}
+			if existing.Thumbnail != "" {
+				if delErr := r.deleteStorageIfUnreferenced(existing.Thumbnail, "", payload.ID); delErr != nil {
+					return responses.Error("STORAGE_ERROR", delErr.Error())
+				}
 			}
 		}
 		if err := r.RecordsService.DeleteRecord(payload.ID); err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
 		return responses.Success(nil)
+	case "records.addEntry":
+		var payload struct {
+			ID          string   `json:"id"`
+			Date        string   `json:"date,omitempty"`
+			Time        string   `json:"time,omitempty"`
+			Note        string   `json:"note"`
+			Attachments []string `json:"attachments,omitempty"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" || (strings.TrimSpace(payload.Note) == "" && len(payload.Attachments) == 0) {
+			return responses.Error("INVALID_PAYLOAD", "Record ID and note or attachments are required")
+		}
+		data, err := r.RecordsService.AddRecordEntry(payload.ID, models.RecordEntry{
+			Date:        payload.Date,
+			Time:        payload.Time,
+			Note:        payload.Note,
+			Attachments: payload.Attachments,
+		})
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "records.deleteEntry":
+		var payload struct {
+			ID      string `json:"id"`
+			EntryID string `json:"entryId"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" || payload.EntryID == "" {
+			return responses.Error("INVALID_PAYLOAD", "Record ID and entryId are required")
+		}
+		if existing, getErr := r.RecordsService.GetRecord(payload.ID); getErr == nil && existing != nil {
+			orphaned := services.CollectOrphanedRecordDocs(existing, payload.EntryID)
+			for _, u := range orphaned {
+				if delErr := r.deleteStorageIfUnreferenced(u, "", payload.ID); delErr != nil {
+					return responses.Error("STORAGE_ERROR", delErr.Error())
+				}
+			}
+		}
+		data, err := r.RecordsService.DeleteRecordEntry(payload.ID, payload.EntryID)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "records.addDoc":
+		var payload struct {
+			ID  string `json:"id"`
+			URL string `json:"url"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" || payload.URL == "" {
+			return responses.Error("INVALID_PAYLOAD", "Record ID and document URL are required")
+		}
+		data, err := r.RecordsService.AddDoc(payload.ID, payload.URL)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "records.removeDoc":
+		var payload struct {
+			ID  string `json:"id"`
+			URL string `json:"url"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" || payload.URL == "" {
+			return responses.Error("INVALID_PAYLOAD", "Record ID and document URL are required")
+		}
+		if err := r.deleteStorageIfUnreferenced(payload.URL, "", payload.ID); err != nil {
+			return responses.Error("STORAGE_ERROR", err.Error())
+		}
+		data, err := r.RecordsService.RemoveDoc(payload.ID, payload.URL)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "records.syncCompleted":
+		projects, err := r.ProjectsService.ListProjects()
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		synced := 0
+		for i := range projects {
+			if strings.EqualFold(projects[i].Status, "Completed") {
+				if _, upsertErr := r.RecordsService.UpsertRecordFromProject(&projects[i]); upsertErr != nil {
+					return responses.Error("DATABASE_ERROR", upsertErr.Error())
+				}
+				synced++
+			}
+		}
+		records, err := r.RecordsService.ListRecords()
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(map[string]interface{}{
+			"synced":  synced,
+			"records": records,
+		})
 	case "dashboard.get":
 		data, err := r.DashboardService.GetDashboardData()
 		if err != nil {
@@ -436,4 +539,71 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 	default:
 		return responses.Error("UNKNOWN_ACTION", "The requested action is not supported")
 	}
+}
+
+func (r *Router) isURLReferencedInProjects(targetURL, skipProjectID string) bool {
+	fileID := r.StorageService.ExtractFileIDFromURL(targetURL)
+	if fileID == "" {
+		return false
+	}
+	projects, err := r.ProjectsService.ListProjects()
+	if err != nil {
+		return false
+	}
+	for _, p := range projects {
+		if p.ID == skipProjectID {
+			continue
+		}
+		if r.StorageService.ExtractFileIDFromURL(p.Thumbnail) == fileID {
+			return true
+		}
+		for _, d := range p.Docs {
+			if r.StorageService.ExtractFileIDFromURL(d) == fileID {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (r *Router) isURLReferencedInRecords(targetURL, skipRecordID string) bool {
+	fileID := r.StorageService.ExtractFileIDFromURL(targetURL)
+	if fileID == "" {
+		return false
+	}
+	records, err := r.RecordsService.ListRecords()
+	if err != nil {
+		return false
+	}
+	for _, rec := range records {
+		if rec.ID == skipRecordID {
+			continue
+		}
+		if r.StorageService.ExtractFileIDFromURL(rec.Thumbnail) == fileID {
+			return true
+		}
+		for _, d := range rec.Docs {
+			if r.StorageService.ExtractFileIDFromURL(d) == fileID {
+				return true
+			}
+		}
+		for _, entry := range rec.Entries {
+			for _, att := range entry.Attachments {
+				if r.StorageService.ExtractFileIDFromURL(att) == fileID {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func (r *Router) deleteStorageIfUnreferenced(rawURL, skipProjectID, skipRecordID string) error {
+	if strings.TrimSpace(rawURL) == "" {
+		return nil
+	}
+	if r.isURLReferencedInProjects(rawURL, skipProjectID) || r.isURLReferencedInRecords(rawURL, skipRecordID) {
+		return nil
+	}
+	return r.StorageService.DeleteFileByURL(rawURL)
 }

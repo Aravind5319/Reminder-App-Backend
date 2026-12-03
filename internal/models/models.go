@@ -65,28 +65,60 @@ type AppwriteProject struct {
 	Docs          []string `json:"docs"`
 }
 
+type RecordEntry struct {
+	ID          string   `json:"id"`
+	Date        string   `json:"date,omitempty"`
+	Time        string   `json:"time,omitempty"`
+	Note        string   `json:"note"`
+	Attachments []string `json:"attachments,omitempty"`
+}
+
+type RecordReflection struct {
+	MistakesFaced string `json:"mistakesFaced,omitempty"`
+	HowToLevelUp  string `json:"howToLevelUp,omitempty"`
+}
+
+type RecordContent struct {
+	SourceProjectID string            `json:"sourceProjectId,omitempty"`
+	StartDate       string            `json:"startDate,omitempty"`
+	TargetDate      string            `json:"targetDate,omitempty"`
+	CompletedDate   string            `json:"completedDate,omitempty"`
+	Entries         []RecordEntry     `json:"entries"`
+	Reflection      *RecordReflection `json:"reflection,omitempty"`
+}
+
 type RecordItem struct {
-	ID          string `json:"id"`
-	Title       string `json:"title"`
-	Subtitle    string `json:"subtitle"`
-	Description string `json:"description"`
-	Category    string `json:"category"`
-	CategoryID  string `json:"categoryId"`
-	Type        string `json:"type,omitempty"`
-	Thumbnail   string `json:"thumbnail,omitempty"`
-	Date        string `json:"date"`
-	Status      string `json:"status,omitempty"`
+	ID              string            `json:"id"`
+	Title           string            `json:"title"`
+	Subtitle        string            `json:"subtitle"`
+	Description     string            `json:"description"`
+	Category        string            `json:"category"`
+	CategoryID      string            `json:"categoryId"`
+	Type            string            `json:"type,omitempty"`
+	Thumbnail       string            `json:"thumbnail,omitempty"`
+	Date            string            `json:"date"`
+	Status          string            `json:"status,omitempty"`
+	Content         string            `json:"content,omitempty"`
+	Entries         []RecordEntry     `json:"entries"`
+	Reflection      *RecordReflection `json:"reflection,omitempty"`
+	SourceProjectID string            `json:"sourceProjectId,omitempty"`
+	StartDate       string            `json:"startDate,omitempty"`
+	TargetDate      string            `json:"targetDate,omitempty"`
+	CompletedDate   string            `json:"completedDate,omitempty"`
+	Docs            []string          `json:"docs"`
 }
 
 type AppwriteRecord struct {
-	ID          string `json:"$id,omitempty"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	CategoryID  string `json:"categoryId"`
-	Type        string `json:"type"`
-	Thumbnail   string `json:"thumbnail"`
-	Date        string `json:"date"`
-	Status      string `json:"status"`
+	ID          string   `json:"$id,omitempty"`
+	Title       string   `json:"title"`
+	Description string   `json:"description"`
+	CategoryID  string   `json:"categoryId"`
+	Type        string   `json:"type"`
+	Thumbnail   string   `json:"thumbnail"`
+	Date        string   `json:"date"`
+	Status      string   `json:"status"`
+	Content     string   `json:"content"`
+	Docs        []string `json:"docs"`
 }
 
 type ActivityLog struct {
