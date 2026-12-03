@@ -71,6 +71,7 @@ type RecordEntry struct {
 	Time        string   `json:"time,omitempty"`
 	Note        string   `json:"note"`
 	Attachments []string `json:"attachments,omitempty"`
+	Reactions   []string `json:"reactions,omitempty"`
 }
 
 type RecordReflection struct {

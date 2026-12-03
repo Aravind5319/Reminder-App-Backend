@@ -188,6 +188,18 @@ func sanitizeRecordEntries(entries []models.RecordEntry) []models.RecordEntry {
 		if e.ID == "" {
 			e.ID = fmt.Sprintf("%d-%d", baseNano, i)
 		}
+		if len(e.Reactions) > 0 {
+			seenReact := make(map[string]bool, len(e.Reactions))
+			cleanReact := make([]string, 0, len(e.Reactions))
+			for _, r := range e.Reactions {
+				tr := strings.TrimSpace(r)
+				if tr != "" && !seenReact[tr] {
+					seenReact[tr] = true
+					cleanReact = append(cleanReact, tr)
+				}
+			}
+			e.Reactions = cleanReact
+		}
 		out = append(out, e)
 	}
 	return out

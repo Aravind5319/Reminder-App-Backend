@@ -438,6 +438,7 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 			Time        string   `json:"time,omitempty"`
 			Note        string   `json:"note"`
 			Attachments []string `json:"attachments,omitempty"`
+			Reactions   []string `json:"reactions,omitempty"`
 		}
 		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" || (strings.TrimSpace(payload.Note) == "" && len(payload.Attachments) == 0) {
 			return responses.Error("INVALID_PAYLOAD", "Record ID and note or attachments are required")
@@ -447,6 +448,7 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 			Time:        payload.Time,
 			Note:        payload.Note,
 			Attachments: payload.Attachments,
+			Reactions:   payload.Reactions,
 		})
 		if err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
