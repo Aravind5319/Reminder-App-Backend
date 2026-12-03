@@ -1,10 +1,17 @@
 package services
 
 import (
+	"archive/zip"
+	"bytes"
 	"encoding/base64"
+	"encoding/xml"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 
 	"openruntimes/handler/internal/config"
@@ -38,11 +45,12 @@ type FileMetaResult struct {
 }
 
 type FileDataResult struct {
-	FileID     string `json:"fileId"`
-	Name       string `json:"name"`
-	MimeType   string `json:"mimeType"`
-	Size       int    `json:"size"`
-	DataBase64 string `json:"dataBase64"`
+	FileID      string `json:"fileId"`
+	Name        string `json:"name"`
+	MimeType    string `json:"mimeType"`
+	Size        int    `json:"size"`
+	DataBase64  string `json:"dataBase64"`
+	PreviewText string `json:"previewText,omitempty"`
 }
 
 func (s *StorageService) UploadBase64File(fileName string, base64Data string) (*UploadFileResult, error) {
@@ -138,16 +146,309 @@ func (s *StorageService) GetFileData(fileID string) (*FileDataResult, error) {
 		return nil, err
 	}
 
-	var encoded string
+	var rawBytes []byte
 	if rawPtr != nil {
-		encoded = base64.StdEncoding.EncodeToString(*rawPtr)
+		rawBytes = *rawPtr
 	}
 
+	previewText := extractOfficePreviewText(meta.Name, meta.MimeType, rawBytes)
+
 	return &FileDataResult{
-		FileID:     meta.Id,
-		Name:       meta.Name,
-		MimeType:   meta.MimeType,
-		Size:       meta.SizeOriginal,
-		DataBase64: encoded,
+		FileID:      meta.Id,
+		Name:        meta.Name,
+		MimeType:    meta.MimeType,
+		Size:        meta.SizeOriginal,
+		DataBase64:  base64.StdEncoding.EncodeToString(rawBytes),
+		PreviewText: previewText,
 	}, nil
+}
+
+func extractOfficePreviewText(fileName, mimeType string, raw []byte) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	ext := strings.ToLower(filepath.Ext(fileName))
+	lowerMime := strings.ToLower(mimeType)
+
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		return ""
+	}
+
+	switch {
+	case ext == ".docx" || strings.Contains(lowerMime, "wordprocessingml"):
+		return extractDocxText(zr)
+	case ext == ".pptx" || strings.Contains(lowerMime, "presentationml"):
+		return extractPptxText(zr)
+	case ext == ".xlsx" || strings.Contains(lowerMime, "spreadsheetml"):
+		return extractXlsxText(zr)
+	default:
+		return ""
+	}
+}
+
+func readZipEntry(zr *zip.Reader, targetName string) ([]byte, bool) {
+	for _, f := range zr.File {
+		if f.Name == targetName {
+			rc, err := f.Open()
+			if err != nil {
+				return nil, false
+			}
+			defer rc.Close()
+			data, err := io.ReadAll(rc)
+			if err != nil {
+				return nil, false
+			}
+			return data, true
+		}
+	}
+	return nil, false
+}
+
+func extractDocxText(zr *zip.Reader) string {
+	data, ok := readZipEntry(zr, "word/document.xml")
+	if !ok {
+		return ""
+	}
+
+	dec := xml.NewDecoder(bytes.NewReader(data))
+	var out strings.Builder
+	var paraBuf strings.Builder
+	inText := false
+	inTableRow := false
+	cellIdx := 0
+
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			break
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			switch t.Name.Local {
+			case "tr":
+				inTableRow = true
+				cellIdx = 0
+			case "tc":
+				if inTableRow && cellIdx > 0 && paraBuf.Len() > 0 {
+					paraBuf.WriteString("  |  ")
+				}
+				cellIdx++
+			case "t", "delText":
+				inText = true
+			case "tab":
+				paraBuf.WriteString("  ")
+			case "br", "cr":
+				paraBuf.WriteByte('\n')
+			}
+		case xml.EndElement:
+			switch t.Name.Local {
+			case "t", "delText":
+				inText = false
+			case "p":
+				if !inTableRow {
+					line := strings.TrimSpace(paraBuf.String())
+					if line != "" {
+						if out.Len() > 0 {
+							out.WriteString("\n\n")
+						}
+						out.WriteString(line)
+					}
+					paraBuf.Reset()
+				}
+			case "tr":
+				line := strings.TrimSpace(paraBuf.String())
+				if line != "" {
+					if out.Len() > 0 {
+						out.WriteByte('\n')
+					}
+					out.WriteString(line)
+				}
+				paraBuf.Reset()
+				inTableRow = false
+			}
+		case xml.CharData:
+			if inText {
+				paraBuf.Write(t)
+			}
+		}
+	}
+
+	if leftover := strings.TrimSpace(paraBuf.String()); leftover != "" {
+		if out.Len() > 0 {
+			out.WriteByte('\n')
+		}
+		out.WriteString(leftover)
+	}
+
+	return out.String()
+}
+
+func extractPptxText(zr *zip.Reader) string {
+	var slideNames []string
+	for _, f := range zr.File {
+		if strings.HasPrefix(f.Name, "ppt/slides/slide") && strings.HasSuffix(f.Name, ".xml") {
+			slideNames = append(slideNames, f.Name)
+		}
+	}
+	sort.Slice(slideNames, func(i, j int) bool {
+		return slideNumber(slideNames[i]) < slideNumber(slideNames[j])
+	})
+
+	var out strings.Builder
+	for idx, name := range slideNames {
+		data, ok := readZipEntry(zr, name)
+		if !ok {
+			continue
+		}
+		slideText := extractTextByTag(data, "p", "t")
+		if slideText == "" {
+			continue
+		}
+		if out.Len() > 0 {
+			out.WriteString("\n\n")
+		}
+		out.WriteString(fmt.Sprintf("--- Slide %d ---\n", idx+1))
+		out.WriteString(slideText)
+	}
+	return out.String()
+}
+
+func slideNumber(path string) int {
+	base := strings.TrimPrefix(path, "ppt/slides/slide")
+	base = strings.TrimSuffix(base, ".xml")
+	n, _ := strconv.Atoi(base)
+	return n
+}
+
+func extractXlsxText(zr *zip.Reader) string {
+	var sharedStrings []string
+	if ssData, ok := readZipEntry(zr, "xl/sharedStrings.xml"); ok {
+		dec := xml.NewDecoder(bytes.NewReader(ssData))
+		var cur strings.Builder
+		inT := false
+		for {
+			tok, err := dec.Token()
+			if err != nil {
+				break
+			}
+			switch t := tok.(type) {
+			case xml.StartElement:
+				if t.Name.Local == "si" {
+					cur.Reset()
+				} else if t.Name.Local == "t" {
+					inT = true
+				}
+			case xml.EndElement:
+				if t.Name.Local == "t" {
+					inT = false
+				} else if t.Name.Local == "si" {
+					sharedStrings = append(sharedStrings, cur.String())
+				}
+			case xml.CharData:
+				if inT {
+					cur.Write(t)
+				}
+			}
+		}
+	}
+
+	sheetData, ok := readZipEntry(zr, "xl/worksheets/sheet1.xml")
+	if !ok {
+		return ""
+	}
+
+	dec := xml.NewDecoder(bytes.NewReader(sheetData))
+	var out strings.Builder
+	var rowVals []string
+	cellType := ""
+	inV := false
+	var valBuf strings.Builder
+
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			break
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			switch t.Name.Local {
+			case "row":
+				rowVals = nil
+			case "c":
+				cellType = ""
+				for _, attr := range t.Attr {
+					if attr.Name.Local == "t" {
+						cellType = attr.Value
+					}
+				}
+			case "v", "t":
+				inV = true
+				valBuf.Reset()
+			}
+		case xml.EndElement:
+			switch t.Name.Local {
+			case "v", "t":
+				inV = false
+				rawVal := strings.TrimSpace(valBuf.String())
+				if cellType == "s" {
+					if idx, err := strconv.Atoi(rawVal); err == nil && idx >= 0 && idx < len(sharedStrings) {
+						rawVal = sharedStrings[idx]
+					}
+				}
+				if rawVal != "" {
+					rowVals = append(rowVals, rawVal)
+				}
+			case "row":
+				if len(rowVals) > 0 {
+					if out.Len() > 0 {
+						out.WriteByte('\n')
+					}
+					out.WriteString(strings.Join(rowVals, "  |  "))
+				}
+			}
+		case xml.CharData:
+			if inV {
+				valBuf.Write(t)
+			}
+		}
+	}
+	return out.String()
+}
+
+func extractTextByTag(data []byte, paraTag, textTag string) string {
+	dec := xml.NewDecoder(bytes.NewReader(data))
+	var out strings.Builder
+	var paraBuf strings.Builder
+	inText := false
+
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			break
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			if t.Name.Local == textTag {
+				inText = true
+			}
+		case xml.EndElement:
+			if t.Name.Local == textTag {
+				inText = false
+			} else if t.Name.Local == paraTag {
+				if line := strings.TrimSpace(paraBuf.String()); line != "" {
+					if out.Len() > 0 {
+						out.WriteByte('\n')
+					}
+					out.WriteString(line)
+				}
+				paraBuf.Reset()
+			}
+		case xml.CharData:
+			if inText {
+				paraBuf.Write(t)
+			}
+		}
+	}
+	return out.String()
 }
