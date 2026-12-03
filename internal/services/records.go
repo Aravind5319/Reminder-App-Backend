@@ -10,6 +10,7 @@ import (
 	"openruntimes/handler/internal/models"
 
 	"github.com/appwrite/sdk-for-go/databases"
+	appwriteModels "github.com/appwrite/sdk-for-go/models"
 )
 
 type RecordsService struct {
@@ -93,10 +94,7 @@ func mergeRecordDocs(base []string, entries []models.RecordEntry) []string {
 
 func mapAppwriteRecord(id string, r models.AppwriteRecord) models.RecordItem {
 	content := parseStoredRecordContent(r.Content)
-	docs := r.Docs
-	if docs == nil {
-		docs = []string{}
-	}
+	docs := mergeRecordDocs(append(append([]string{}, r.Docs...), content.Docs...), content.Entries)
 
 	return models.RecordItem{
 		ID:              id,
@@ -118,6 +116,55 @@ func mapAppwriteRecord(id string, r models.AppwriteRecord) models.RecordItem {
 		CompletedDate:   content.CompletedDate,
 		Docs:            docs,
 	}
+}
+
+func isUnknownAttrError(err error, attr string) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "unknown attribute") && strings.Contains(msg, strings.ToLower(attr))
+}
+
+func (s *RecordsService) createDocWithDocsFallback(data map[string]interface{}) (*appwriteModels.Document, error) {
+	doc, err := s.Databases.CreateDocument(
+		s.Config.DatabaseID,
+		s.Config.ColRecords,
+		"unique()",
+		data,
+	)
+	if err != nil && isUnknownAttrError(err, "docs") {
+		delete(data, "docs")
+		return s.Databases.CreateDocument(
+			s.Config.DatabaseID,
+			s.Config.ColRecords,
+			"unique()",
+			data,
+		)
+	}
+	return doc, err
+}
+
+func (s *RecordsService) updateDocWithDocsFallback(id string, updateData map[string]interface{}) (*appwriteModels.Document, error) {
+	doc, err := s.Databases.UpdateDocument(
+		s.Config.DatabaseID,
+		s.Config.ColRecords,
+		id,
+		s.Databases.WithUpdateDocumentData(updateData),
+	)
+	if err != nil && isUnknownAttrError(err, "docs") {
+		delete(updateData, "docs")
+		if len(updateData) == 0 {
+			return s.Databases.GetDocument(s.Config.DatabaseID, s.Config.ColRecords, id)
+		}
+		return s.Databases.UpdateDocument(
+			s.Config.DatabaseID,
+			s.Config.ColRecords,
+			id,
+			s.Databases.WithUpdateDocumentData(updateData),
+		)
+	}
+	return doc, err
 }
 
 func (s *RecordsService) ListRecords() ([]models.RecordItem, error) {
@@ -246,6 +293,9 @@ func (s *RecordsService) CreateRecord(req models.RecordItem) (*models.RecordItem
 	}
 
 	docs := mergeRecordDocs(req.Docs, content.Entries)
+	if len(docs) > 0 {
+		content.Docs = docs
+	}
 
 	data := map[string]interface{}{
 		"title":   strings.TrimSpace(req.Title),
@@ -272,12 +322,7 @@ func (s *RecordsService) CreateRecord(req models.RecordItem) (*models.RecordItem
 		data["docs"] = docs
 	}
 
-	doc, err := s.Databases.CreateDocument(
-		s.Config.DatabaseID,
-		s.Config.ColRecords,
-		"unique()",
-		data,
-	)
+	doc, err := s.createDocWithDocsFallback(data)
 	if err != nil {
 		return nil, err
 	}
@@ -374,9 +419,15 @@ func (s *RecordsService) UpdateRecord(id string, req map[string]interface{}) (*m
 				}
 			}
 		}
+		merged := mergeRecordDocs(existing.Docs, content.Entries)
+		if len(merged) > 0 {
+			content.Docs = merged
+		} else {
+			content.Docs = nil
+		}
 		updateData["content"] = encodeStoredRecordContent(content)
-		if !hasDocs {
-			updateData["docs"] = mergeRecordDocs(existing.Docs, content.Entries)
+		if !hasDocs && (len(merged) > 0 || len(existing.Docs) > 0) {
+			updateData["docs"] = merged
 		}
 	}
 
@@ -384,17 +435,15 @@ func (s *RecordsService) UpdateRecord(id string, req map[string]interface{}) (*m
 		if rawBytes, err := json.Marshal(req["docs"]); err == nil {
 			var parsedDocs []string
 			if err := json.Unmarshal(rawBytes, &parsedDocs); err == nil {
-				updateData["docs"] = filterValidHttpURLs(parsedDocs)
+				valid := filterValidHttpURLs(parsedDocs)
+				if len(valid) > 0 || (existing != nil && len(existing.Docs) > 0) {
+					updateData["docs"] = valid
+				}
 			}
 		}
 	}
 
-	doc, err := s.Databases.UpdateDocument(
-		s.Config.DatabaseID,
-		s.Config.ColRecords,
-		id,
-		s.Databases.WithUpdateDocumentData(updateData),
-	)
+	doc, err := s.updateDocWithDocsFallback(id, updateData)
 	if err != nil {
 		return nil, err
 	}
@@ -421,6 +470,7 @@ func (s *RecordsService) AddRecordEntry(id string, entry models.RecordEntry) (*m
 	newEntry := cleaned[0]
 
 	entries := append([]models.RecordEntry{newEntry}, existing.Entries...)
+	merged := mergeRecordDocs(existing.Docs, entries)
 	content := models.RecordContent{
 		SourceProjectID: existing.SourceProjectID,
 		StartDate:       existing.StartDate,
@@ -428,6 +478,7 @@ func (s *RecordsService) AddRecordEntry(id string, entry models.RecordEntry) (*m
 		CompletedDate:   existing.CompletedDate,
 		Entries:         entries,
 		Reflection:      existing.Reflection,
+		Docs:            merged,
 	}
 
 	updateData := map[string]interface{}{
@@ -435,15 +486,10 @@ func (s *RecordsService) AddRecordEntry(id string, entry models.RecordEntry) (*m
 	}
 
 	if len(newEntry.Attachments) > 0 {
-		updateData["docs"] = mergeRecordDocs(existing.Docs, entries)
+		updateData["docs"] = merged
 	}
 
-	doc, err := s.Databases.UpdateDocument(
-		s.Config.DatabaseID,
-		s.Config.ColRecords,
-		id,
-		s.Databases.WithUpdateDocumentData(updateData),
-	)
+	doc, err := s.updateDocWithDocsFallback(id, updateData)
 	if err != nil {
 		return nil, err
 	}
@@ -500,6 +546,13 @@ func (s *RecordsService) DeleteRecordEntry(id, entryID string) (*models.RecordIt
 		}
 	}
 
+	remainingDocs := make([]string, 0, len(existing.Docs))
+	for _, d := range existing.Docs {
+		if !orphanedSet[d] {
+			remainingDocs = append(remainingDocs, d)
+		}
+	}
+
 	content := models.RecordContent{
 		SourceProjectID: existing.SourceProjectID,
 		StartDate:       existing.StartDate,
@@ -507,6 +560,7 @@ func (s *RecordsService) DeleteRecordEntry(id, entryID string) (*models.RecordIt
 		CompletedDate:   existing.CompletedDate,
 		Entries:         filtered,
 		Reflection:      existing.Reflection,
+		Docs:            remainingDocs,
 	}
 
 	updateData := map[string]interface{}{
@@ -514,21 +568,10 @@ func (s *RecordsService) DeleteRecordEntry(id, entryID string) (*models.RecordIt
 	}
 
 	if len(orphanedSet) > 0 {
-		remainingDocs := make([]string, 0, len(existing.Docs))
-		for _, d := range existing.Docs {
-			if !orphanedSet[d] {
-				remainingDocs = append(remainingDocs, d)
-			}
-		}
 		updateData["docs"] = remainingDocs
 	}
 
-	doc, err := s.Databases.UpdateDocument(
-		s.Config.DatabaseID,
-		s.Config.ColRecords,
-		id,
-		s.Databases.WithUpdateDocumentData(updateData),
-	)
+	doc, err := s.updateDocWithDocsFallback(id, updateData)
 	if err != nil {
 		return nil, err
 	}
@@ -561,14 +604,20 @@ func (s *RecordsService) AddDoc(id, docURL string) (*models.RecordItem, error) {
 	}
 	docs = append(docs, cleanURL)
 
-	doc, err := s.Databases.UpdateDocument(
-		s.Config.DatabaseID,
-		s.Config.ColRecords,
-		id,
-		s.Databases.WithUpdateDocumentData(map[string]interface{}{
-			"docs": docs,
-		}),
-	)
+	content := models.RecordContent{
+		SourceProjectID: existing.SourceProjectID,
+		StartDate:       existing.StartDate,
+		TargetDate:      existing.TargetDate,
+		CompletedDate:   existing.CompletedDate,
+		Entries:         existing.Entries,
+		Reflection:      existing.Reflection,
+		Docs:            docs,
+	}
+
+	doc, err := s.updateDocWithDocsFallback(id, map[string]interface{}{
+		"docs":    docs,
+		"content": encodeStoredRecordContent(content),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -600,7 +649,6 @@ func (s *RecordsService) RemoveDoc(id, docURL string) (*models.RecordItem, error
 		"docs": filteredDocs,
 	}
 
-	entriesChanged := false
 	updatedEntries := make([]models.RecordEntry, len(existing.Entries))
 	for i, entry := range existing.Entries {
 		updatedEntries[i] = entry
@@ -609,31 +657,23 @@ func (s *RecordsService) RemoveDoc(id, docURL string) (*models.RecordItem, error
 			for _, att := range entry.Attachments {
 				if att != cleanURL {
 					nextAtts = append(nextAtts, att)
-				} else {
-					entriesChanged = true
 				}
 			}
 			updatedEntries[i].Attachments = nextAtts
 		}
 	}
-	if entriesChanged {
-		content := models.RecordContent{
-			SourceProjectID: existing.SourceProjectID,
-			StartDate:       existing.StartDate,
-			TargetDate:      existing.TargetDate,
-			CompletedDate:   existing.CompletedDate,
-			Entries:         updatedEntries,
-			Reflection:      existing.Reflection,
-		}
-		updateData["content"] = encodeStoredRecordContent(content)
+	content := models.RecordContent{
+		SourceProjectID: existing.SourceProjectID,
+		StartDate:       existing.StartDate,
+		TargetDate:      existing.TargetDate,
+		CompletedDate:   existing.CompletedDate,
+		Entries:         updatedEntries,
+		Reflection:      existing.Reflection,
+		Docs:            filteredDocs,
 	}
+	updateData["content"] = encodeStoredRecordContent(content)
 
-	doc, err := s.Databases.UpdateDocument(
-		s.Config.DatabaseID,
-		s.Config.ColRecords,
-		id,
-		s.Databases.WithUpdateDocumentData(updateData),
-	)
+	doc, err := s.updateDocWithDocsFallback(id, updateData)
 	if err != nil {
 		return nil, err
 	}

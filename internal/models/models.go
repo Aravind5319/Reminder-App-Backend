@@ -86,6 +86,7 @@ type RecordContent struct {
 	CompletedDate   string            `json:"completedDate,omitempty"`
 	Entries         []RecordEntry     `json:"entries"`
 	Reflection      *RecordReflection `json:"reflection,omitempty"`
+	Docs            []string          `json:"docs,omitempty"`
 }
 
 type RecordItem struct {
