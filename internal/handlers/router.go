@@ -219,6 +219,13 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" {
 			return responses.Error("INVALID_PAYLOAD", "Project ID is required")
 		}
+		if existing, getErr := r.ProjectsService.GetProject(payload.ID); getErr == nil && existing != nil {
+			for _, docURL := range existing.Docs {
+				if delErr := r.StorageService.DeleteFileByURL(docURL); delErr != nil {
+					return responses.Error("STORAGE_ERROR", delErr.Error())
+				}
+			}
+		}
 		if err := r.ProjectsService.DeleteProject(payload.ID); err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
@@ -278,11 +285,36 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" || payload.URL == "" {
 			return responses.Error("INVALID_PAYLOAD", "Project ID and document URL are required")
 		}
+		if err := r.StorageService.DeleteFileByURL(payload.URL); err != nil {
+			return responses.Error("STORAGE_ERROR", err.Error())
+		}
 		data, err := r.ProjectsService.RemoveDoc(payload.ID, payload.URL)
 		if err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
 		return responses.Success(data)
+	case "storage.delete":
+		var payload struct {
+			FileID string `json:"fileId"`
+			URL    string `json:"url"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil {
+			return responses.Error("INVALID_PAYLOAD", "Invalid storage delete payload")
+		}
+		fileID := payload.FileID
+		if fileID == "" && payload.URL != "" {
+			fileID = r.StorageService.ExtractFileIDFromURL(payload.URL)
+		}
+		if fileID == "" {
+			return responses.Error("INVALID_PAYLOAD", "fileId or valid storage url is required")
+		}
+		if err := r.StorageService.DeleteFile(fileID); err != nil {
+			return responses.Error("STORAGE_ERROR", err.Error())
+		}
+		return responses.Success(map[string]interface{}{
+			"deleted": true,
+			"fileId":  fileID,
+		})
 	case "storage.upload":
 		var payload struct {
 			FileName   string `json:"fileName"`

@@ -163,6 +163,67 @@ func (s *StorageService) GetFileData(fileID string) (*FileDataResult, error) {
 	}, nil
 }
 
+func isStorageNotFoundError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "404") ||
+		strings.Contains(msg, "not found") ||
+		strings.Contains(msg, "could not be found") ||
+		strings.Contains(msg, "storage_file_not_found")
+}
+
+func (s *StorageService) ExtractFileIDFromURL(rawURL string) string {
+	trimmed := strings.TrimSpace(rawURL)
+	if trimmed == "" {
+		return ""
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil {
+		return ""
+	}
+	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+	for i := 0; i+3 < len(parts); i++ {
+		if parts[i] == "buckets" && parts[i+2] == "files" {
+			bucketID := parts[i+1]
+			fileID := parts[i+3]
+			if s.Config.StorageBucketID != "" && bucketID != s.Config.StorageBucketID {
+				return ""
+			}
+			decoded, decErr := url.PathUnescape(fileID)
+			if decErr == nil && decoded != "" {
+				return decoded
+			}
+			return fileID
+		}
+	}
+	return ""
+}
+
+func (s *StorageService) DeleteFile(fileID string) error {
+	if s.Config.StorageBucketID == "" {
+		return fmt.Errorf("storage bucket ID is not configured")
+	}
+	cleanID := strings.TrimSpace(fileID)
+	if cleanID == "" {
+		return fmt.Errorf("fileId is required")
+	}
+	_, err := s.Storage.DeleteFile(s.Config.StorageBucketID, cleanID)
+	if err != nil && !isStorageNotFoundError(err) {
+		return err
+	}
+	return nil
+}
+
+func (s *StorageService) DeleteFileByURL(rawURL string) error {
+	fileID := s.ExtractFileIDFromURL(rawURL)
+	if fileID == "" {
+		return nil
+	}
+	return s.DeleteFile(fileID)
+}
+
 func extractOfficePreviewText(fileName, mimeType string, raw []byte) string {
 	if len(raw) == 0 {
 		return ""
