@@ -365,6 +365,15 @@ func (s *ProjectsService) AddProgressEntry(id string, entry models.ProgressEntry
 		entry.Time = time.Now().Format("15:04")
 	}
 
+	entry.Attachments = filterValidHttpURLs(entry.Attachments)
+	if strings.TrimSpace(entry.Note) == "" && len(entry.Attachments) > 0 {
+		if len(entry.Attachments) == 1 {
+			entry.Note = "Attached 1 file"
+		} else {
+			entry.Note = fmt.Sprintf("Attached %d files", len(entry.Attachments))
+		}
+	}
+
 	nextPercent := existing.Progress
 	if entry.Percent != nil {
 		clamped := clampPercent(*entry.Percent)
@@ -377,6 +386,24 @@ func (s *ProjectsService) AddProgressEntry(id string, entry models.ProgressEntry
 
 	updateData := map[string]interface{}{
 		"progress": encoded,
+	}
+
+	if len(entry.Attachments) > 0 {
+		seen := make(map[string]bool, len(existing.Docs)+len(entry.Attachments))
+		mergedDocs := make([]string, 0, len(existing.Docs)+len(entry.Attachments))
+		for _, d := range existing.Docs {
+			if !seen[d] {
+				seen[d] = true
+				mergedDocs = append(mergedDocs, d)
+			}
+		}
+		for _, att := range entry.Attachments {
+			if !seen[att] {
+				seen[att] = true
+				mergedDocs = append(mergedDocs, att)
+			}
+		}
+		updateData["docs"] = mergedDocs
 	}
 
 	doc, err := s.Databases.UpdateDocument(
@@ -398,10 +425,40 @@ func (s *ProjectsService) AddProgressEntry(id string, entry models.ProgressEntry
 	return &project, nil
 }
 
+func CollectOrphanedEntryDocs(existing *models.Project, entryID string) []string {
+	if existing == nil {
+		return nil
+	}
+	var removedAttachments []string
+	stillUsed := make(map[string]bool)
+	for _, item := range existing.ProgressEntries {
+		if item.ID == entryID {
+			removedAttachments = append(removedAttachments, item.Attachments...)
+		} else {
+			for _, att := range item.Attachments {
+				stillUsed[att] = true
+			}
+		}
+	}
+	var orphaned []string
+	for _, att := range removedAttachments {
+		if !stillUsed[att] {
+			orphaned = append(orphaned, att)
+		}
+	}
+	return orphaned
+}
+
 func (s *ProjectsService) DeleteProgressEntry(id, entryID string) (*models.Project, error) {
 	existing, err := s.GetProject(id)
 	if err != nil {
 		return nil, err
+	}
+
+	orphaned := CollectOrphanedEntryDocs(existing, entryID)
+	orphanedSet := make(map[string]bool, len(orphaned))
+	for _, u := range orphaned {
+		orphanedSet[u] = true
 	}
 
 	filtered := make([]models.ProgressEntry, 0, len(existing.ProgressEntries))
@@ -412,13 +469,25 @@ func (s *ProjectsService) DeleteProgressEntry(id, entryID string) (*models.Proje
 	}
 
 	encoded := encodeStoredProgress(existing.Progress, filtered)
+	updateData := map[string]interface{}{
+		"progress": encoded,
+	}
+
+	if len(orphanedSet) > 0 {
+		remainingDocs := make([]string, 0, len(existing.Docs))
+		for _, d := range existing.Docs {
+			if !orphanedSet[d] {
+				remainingDocs = append(remainingDocs, d)
+			}
+		}
+		updateData["docs"] = remainingDocs
+	}
+
 	doc, err := s.Databases.UpdateDocument(
 		s.Config.DatabaseID,
 		s.Config.ColProjects,
 		id,
-		s.Databases.WithUpdateDocumentData(map[string]interface{}{
-			"progress": encoded,
-		}),
+		s.Databases.WithUpdateDocumentData(updateData),
 	)
 	if err != nil {
 		return nil, err
@@ -487,13 +556,36 @@ func (s *ProjectsService) RemoveDoc(id, docURL string) (*models.Project, error) 
 		}
 	}
 
+	updateData := map[string]interface{}{
+		"docs": filtered,
+	}
+
+	// Also detach the deleted file URL from any progress entries referencing it
+	entriesChanged := false
+	updatedEntries := make([]models.ProgressEntry, len(existing.ProgressEntries))
+	for i, entry := range existing.ProgressEntries {
+		updatedEntries[i] = entry
+		if len(entry.Attachments) > 0 {
+			nextAtts := make([]string, 0, len(entry.Attachments))
+			for _, att := range entry.Attachments {
+				if att != cleanURL {
+					nextAtts = append(nextAtts, att)
+				} else {
+					entriesChanged = true
+				}
+			}
+			updatedEntries[i].Attachments = nextAtts
+		}
+	}
+	if entriesChanged {
+		updateData["progress"] = encodeStoredProgress(existing.Progress, updatedEntries)
+	}
+
 	doc, err := s.Databases.UpdateDocument(
 		s.Config.DatabaseID,
 		s.Config.ColProjects,
 		id,
-		s.Databases.WithUpdateDocumentData(map[string]interface{}{
-			"docs": filtered,
-		}),
+		s.Databases.WithUpdateDocumentData(updateData),
 	)
 	if err != nil {
 		return nil, err

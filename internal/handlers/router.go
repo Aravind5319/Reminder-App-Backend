@@ -2,7 +2,8 @@ package handlers
 
 import (
 	"encoding/json"
-	
+	"strings"
+
 	"openruntimes/handler/internal/appwrite"
 	"openruntimes/handler/internal/config"
 	"openruntimes/handler/internal/models"
@@ -232,20 +233,22 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		return responses.Success(nil)
 	case "projects.addProgress":
 		var payload struct {
-			ID      string `json:"id"`
-			Date    string `json:"date"`
-			Time    string `json:"time"`
-			Note    string `json:"note"`
-			Percent *int   `json:"percent,omitempty"`
+			ID          string   `json:"id"`
+			Date        string   `json:"date"`
+			Time        string   `json:"time"`
+			Note        string   `json:"note"`
+			Percent     *int     `json:"percent,omitempty"`
+			Attachments []string `json:"attachments,omitempty"`
 		}
-		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" || payload.Note == "" {
-			return responses.Error("INVALID_PAYLOAD", "Project ID and progress note are required")
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" || (strings.TrimSpace(payload.Note) == "" && len(payload.Attachments) == 0) {
+			return responses.Error("INVALID_PAYLOAD", "Project ID and progress note or attachments are required")
 		}
 		data, err := r.ProjectsService.AddProgressEntry(payload.ID, models.ProgressEntry{
-			Date:    payload.Date,
-			Time:    payload.Time,
-			Note:    payload.Note,
-			Percent: payload.Percent,
+			Date:        payload.Date,
+			Time:        payload.Time,
+			Note:        payload.Note,
+			Percent:     payload.Percent,
+			Attachments: payload.Attachments,
 		})
 		if err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
@@ -258,6 +261,14 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		}
 		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" || payload.EntryID == "" {
 			return responses.Error("INVALID_PAYLOAD", "Project ID and entryId are required")
+		}
+		if existing, getErr := r.ProjectsService.GetProject(payload.ID); getErr == nil && existing != nil {
+			orphaned := services.CollectOrphanedEntryDocs(existing, payload.EntryID)
+			for _, u := range orphaned {
+				if delErr := r.StorageService.DeleteFileByURL(u); delErr != nil {
+					return responses.Error("STORAGE_ERROR", delErr.Error())
+				}
+			}
 		}
 		data, err := r.ProjectsService.DeleteProgressEntry(payload.ID, payload.EntryID)
 		if err != nil {
@@ -358,6 +369,18 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
 		return responses.Success(data)
+	case "records.get":
+		var payload struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" {
+			return responses.Error("INVALID_PAYLOAD", "Record ID is required")
+		}
+		data, err := r.RecordsService.GetRecord(payload.ID)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
 	case "records.create":
 		var payload models.RecordItem
 		if err := json.Unmarshal(req.Payload, &payload); err != nil {
@@ -368,6 +391,36 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
 		return responses.Success(data)
+	case "records.update":
+		var payload map[string]interface{}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil {
+			return responses.Error("INVALID_PAYLOAD", "Failed to parse record update payload")
+		}
+		id, _ := payload["id"].(string)
+		if id == "" {
+			return responses.Error("INVALID_PAYLOAD", "Record ID is required")
+		}
+		data, err := r.RecordsService.UpdateRecord(id, payload)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "records.delete":
+		var payload struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" {
+			return responses.Error("INVALID_PAYLOAD", "Record ID is required")
+		}
+		if existing, getErr := r.RecordsService.GetRecord(payload.ID); getErr == nil && existing != nil && existing.Thumbnail != "" {
+			if delErr := r.StorageService.DeleteFileByURL(existing.Thumbnail); delErr != nil {
+				return responses.Error("STORAGE_ERROR", delErr.Error())
+			}
+		}
+		if err := r.RecordsService.DeleteRecord(payload.ID); err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(nil)
 	case "dashboard.get":
 		data, err := r.DashboardService.GetDashboardData()
 		if err != nil {

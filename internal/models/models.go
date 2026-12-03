@@ -28,11 +28,12 @@ type Category struct {
 }
 
 type ProgressEntry struct {
-	ID      string `json:"id"`
-	Date    string `json:"date"`
-	Time    string `json:"time"`
-	Note    string `json:"note"`
-	Percent *int   `json:"percent,omitempty"`
+	ID          string   `json:"id"`
+	Date        string   `json:"date"`
+	Time        string   `json:"time"`
+	Note        string   `json:"note"`
+	Percent     *int     `json:"percent,omitempty"`
+	Attachments []string `json:"attachments,omitempty"`
 }
 
 type Project struct {
@@ -65,13 +66,27 @@ type AppwriteProject struct {
 }
 
 type RecordItem struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Subtitle string `json:"subtitle"`
-	Category string `json:"category"`
-	Type      string `json:"type"`
-	Date      string `json:"date"`
-	ProjectId string `json:"projectId,omitempty"`
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	Subtitle    string `json:"subtitle"`
+	Description string `json:"description"`
+	Category    string `json:"category"`
+	CategoryID  string `json:"categoryId"`
+	Type        string `json:"type,omitempty"`
+	Thumbnail   string `json:"thumbnail,omitempty"`
+	Date        string `json:"date"`
+	Status      string `json:"status,omitempty"`
+}
+
+type AppwriteRecord struct {
+	ID          string `json:"$id,omitempty"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	CategoryID  string `json:"categoryId"`
+	Type        string `json:"type"`
+	Thumbnail   string `json:"thumbnail"`
+	Date        string `json:"date"`
+	Status      string `json:"status"`
 }
 
 type ActivityLog struct {
