@@ -273,3 +273,16 @@ type AppwriteIdea struct {
 	Date       string `json:"date"`
 	Docs       string `json:"docs"`
 }
+
+// Alarms
+type DueAlarm struct {
+	ID            string `json:"id"`
+	Source        string `json:"source"` // "reminder" | "planStep" | "project"
+	SourceID      string `json:"sourceId"`
+	ParentID      string `json:"parentId,omitempty"`
+	Title         string `json:"title"`
+	ScheduleLabel string `json:"scheduleLabel"`
+	DueAt         string `json:"dueAt"`
+	Category      string `json:"category,omitempty"`
+	IsRecurring   bool   `json:"isRecurring"`
+}

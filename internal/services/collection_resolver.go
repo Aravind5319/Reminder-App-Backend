@@ -38,10 +38,12 @@ func resolveCollectionID(cfg *config.Config, configuredID string, targetNames ..
 	}
 
 	client := &http.Client{Timeout: 8 * time.Second}
+	var diagnostics []string
 
 	for _, rawURL := range candidates {
 		req, err := http.NewRequest("GET", rawURL, nil)
 		if err != nil {
+			diagnostics = append(diagnostics, err.Error())
 			continue
 		}
 		req.Header.Set("X-Appwrite-Project", cfg.ProjectID)
@@ -49,12 +51,14 @@ func resolveCollectionID(cfg *config.Config, configuredID string, targetNames ..
 
 		resp, err := client.Do(req)
 		if err != nil {
+			diagnostics = append(diagnostics, err.Error())
 			continue
 		}
 		body, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
 
 		if resp.StatusCode >= 400 {
+			diagnostics = append(diagnostics, fmt.Sprintf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body))))
 			continue
 		}
 
@@ -69,6 +73,7 @@ func resolveCollectionID(cfg *config.Config, configuredID string, targetNames ..
 			} `json:"tables"`
 		}
 		if err := json.Unmarshal(body, &parsed); err != nil {
+			diagnostics = append(diagnostics, err.Error())
 			continue
 		}
 
@@ -82,7 +87,12 @@ func resolveCollectionID(cfg *config.Config, configuredID string, targetNames ..
 				}
 			}
 		}
+		diagnostics = append(diagnostics, fmt.Sprintf("listed %d tables/collections without match", len(all)))
 	}
 
-	return "", fmt.Errorf("Appwrite collection %q not found — set APPWRITE_COLLECTION_%s in Function env vars", targetNames[0], strings.ToUpper(targetNames[0]))
+	envKey := "APPWRITE_COLLECTION_" + strings.ToUpper(targetNames[0])
+	if len(diagnostics) > 0 {
+		return "", fmt.Errorf("Set %s in Appwrite Function Environment Variables (auto-lookup failed: %s)", envKey, strings.Join(diagnostics, " | "))
+	}
+	return "", fmt.Errorf("Set %s in Appwrite Function Environment Variables", envKey)
 }

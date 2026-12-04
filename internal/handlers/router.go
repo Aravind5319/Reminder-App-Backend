@@ -25,6 +25,7 @@ type Router struct {
 	PlansService      *services.PlansService
 	NotesService      *services.NotesService
 	IdeasService      *services.IdeasService
+	AlarmsService     *services.AlarmsService
 	DashboardService  *services.DashboardService
 	StatsService      *services.StatsService
 	CategoriesService *services.CategoriesService
@@ -45,6 +46,7 @@ func NewRouter(cfg *config.Config) *Router {
 		PlansService:      services.NewPlansService(cfg, db),
 		NotesService:      services.NewNotesService(cfg, db),
 		IdeasService:      services.NewIdeasService(cfg, db),
+		AlarmsService:     services.NewAlarmsService(cfg, db),
 		DashboardService:  services.NewDashboardService(cfg, db),
 		StatsService:      services.NewStatsService(cfg, db),
 		CategoriesService: services.NewCategoriesService(cfg, db),
@@ -53,6 +55,15 @@ func NewRouter(cfg *config.Config) *Router {
 }
 
 func (r *Router) Handle(reqBody string) responses.APIResponse {
+	if strings.TrimSpace(reqBody) == "" {
+		// Support Appwrite scheduled cron execution
+		due, err := r.AlarmsService.ListDueAlarms()
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(due)
+	}
+
 	var req RequestPayload
 	if err := json.Unmarshal([]byte(reqBody), &req); err != nil {
 		return responses.Error("INVALID_REQUEST", "Failed to parse request JSON")
@@ -789,6 +800,25 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
 		return responses.Success(map[string]bool{"deleted": true})
+	case "alarms.listDue":
+		data, err := r.AlarmsService.ListDueAlarms()
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "alarms.dismiss":
+		var payload struct {
+			Source   string `json:"source"`
+			ID       string `json:"id"`
+			ParentID string `json:"parentId"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.Source == "" || payload.ID == "" {
+			return responses.Error("INVALID_PAYLOAD", "source and id are required")
+		}
+		if err := r.AlarmsService.DismissAlarm(payload.Source, payload.ID, payload.ParentID); err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(map[string]bool{"dismissed": true})
 	default:
 		return responses.Error("UNKNOWN_ACTION", "The requested action is not supported")
 	}
