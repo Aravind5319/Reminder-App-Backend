@@ -177,3 +177,99 @@ type DashboardData struct {
 	RecentActivity []ActivityLog `json:"recentActivity"`
 	Stats          DashboardStats `json:"stats"`
 }
+
+// Plans
+type PlanStep struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Date      string `json:"date"`
+	Time      string `json:"time,omitempty"`
+	Completed bool   `json:"completed"`
+	Notes     string `json:"notes,omitempty"`
+}
+
+type PlanStepsPayload struct {
+	ProjectID string     `json:"projectId,omitempty"`
+	Steps     []PlanStep `json:"steps"`
+}
+
+type Plan struct {
+	ID          string     `json:"id"`
+	Title       string     `json:"title"`
+	Description string     `json:"description"`
+	Category    string     `json:"category"`
+	CategoryID  string     `json:"categoryId"`
+	ProjectID   string     `json:"projectId,omitempty"`
+	TargetDate  string     `json:"targetDate,omitempty"`
+	Priority    string     `json:"priority"`
+	Status      string     `json:"status"`
+	Steps       []PlanStep `json:"steps"`
+}
+
+type AppwritePlan struct {
+	ID          string `json:"$id,omitempty"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	CategoryID  string `json:"categoryId"`
+	TargetDate  string `json:"targetDate"`
+	Priority    string `json:"priority"`
+	Status      string `json:"status"`
+	Steps       string `json:"steps"`
+}
+
+// Notes
+type NotePayload struct {
+	Title      string `json:"title"`
+	Content    string `json:"content"`
+	IsPersonal bool   `json:"isPersonal"`
+	Pinned     bool   `json:"pinned,omitempty"`
+}
+
+type NoteItem struct {
+	ID         string `json:"id"`
+	Title      string `json:"title"`
+	Content    string `json:"content"`
+	Category   string `json:"category"`
+	CategoryID string `json:"categoryId"`
+	IsPersonal bool   `json:"isPersonal"`
+	Pinned     bool   `json:"pinned,omitempty"`
+	Date       string `json:"date"`
+	RawNotes   string `json:"notes,omitempty"`
+}
+
+type AppwriteNote struct {
+	ID         string `json:"$id,omitempty"`
+	CategoryID string `json:"category_id"`
+	Date       string `json:"date"`
+	Notes      string `json:"notes"`
+}
+
+// Ideas
+type IdeaPayload struct {
+	Title   string   `json:"title"`
+	Content string   `json:"content"`
+	Stage   string   `json:"stage,omitempty"`
+	Docs    []string `json:"docs,omitempty"`
+}
+
+type IdeaItem struct {
+	ID         string   `json:"id"`
+	Title      string   `json:"title"`
+	Content    string   `json:"content"`
+	Stage      string   `json:"stage,omitempty"`
+	Category   string   `json:"category"`
+	CategoryID string   `json:"categoryId"`
+	Thumbnail  string   `json:"thumbnail,omitempty"`
+	Date       string   `json:"date"`
+	Docs       []string `json:"docs"`
+	RawIdea    string   `json:"idea,omitempty"`
+}
+
+type AppwriteIdea struct {
+	ID         string `json:"$id,omitempty"`
+	CategoryID string `json:"category_id"`
+	Thumbnail  string `json:"thumbnail"`
+	Idea       string `json:"idea"`
+	Date       string `json:"date"`
+	Docs       string `json:"docs"`
+}

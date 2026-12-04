@@ -22,6 +22,9 @@ type Router struct {
 	TasksService      *services.TasksService
 	ProjectsService   *services.ProjectsService
 	RecordsService    *services.RecordsService
+	PlansService      *services.PlansService
+	NotesService      *services.NotesService
+	IdeasService      *services.IdeasService
 	DashboardService  *services.DashboardService
 	StatsService      *services.StatsService
 	CategoriesService *services.CategoriesService
@@ -39,6 +42,9 @@ func NewRouter(cfg *config.Config) *Router {
 		TasksService:      services.NewTasksService(cfg, db),
 		ProjectsService:   services.NewProjectsService(cfg, db),
 		RecordsService:    services.NewRecordsService(cfg, db),
+		PlansService:      services.NewPlansService(cfg, db),
+		NotesService:      services.NewNotesService(cfg, db),
+		IdeasService:      services.NewIdeasService(cfg, db),
 		DashboardService:  services.NewDashboardService(cfg, db),
 		StatsService:      services.NewStatsService(cfg, db),
 		CategoriesService: services.NewCategoriesService(cfg, db),
@@ -589,6 +595,200 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
 		return responses.Success(data)
+	case "plans.list":
+		data, err := r.PlansService.ListPlans()
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "plans.get":
+		var payload struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" {
+			return responses.Error("INVALID_PAYLOAD", "Plan ID is required")
+		}
+		data, err := r.PlansService.GetPlan(payload.ID)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "plans.create":
+		var payload models.Plan
+		if err := json.Unmarshal(req.Payload, &payload); err != nil {
+			return responses.Error("INVALID_PAYLOAD", "Failed to parse plan payload")
+		}
+		data, err := r.PlansService.CreatePlan(payload)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "plans.update":
+		var payload map[string]interface{}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil {
+			return responses.Error("INVALID_PAYLOAD", "Failed to parse plan update payload")
+		}
+		id, _ := payload["id"].(string)
+		if id == "" {
+			return responses.Error("INVALID_PAYLOAD", "Plan ID is required")
+		}
+		data, err := r.PlansService.UpdatePlan(id, payload)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "plans.toggleStep":
+		var payload struct {
+			PlanID string `json:"planId"`
+			StepID string `json:"stepId"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.PlanID == "" || payload.StepID == "" {
+			return responses.Error("INVALID_PAYLOAD", "planId and stepId are required")
+		}
+		data, err := r.PlansService.ToggleStep(payload.PlanID, payload.StepID)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "plans.delete":
+		var payload struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" {
+			return responses.Error("INVALID_PAYLOAD", "Plan ID is required")
+		}
+		if err := r.PlansService.DeletePlan(payload.ID); err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(map[string]bool{"deleted": true})
+	case "notes.list":
+		data, err := r.NotesService.ListNotes()
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "notes.get":
+		var payload struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" {
+			return responses.Error("INVALID_PAYLOAD", "Note ID is required")
+		}
+		data, err := r.NotesService.GetNote(payload.ID)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "notes.create":
+		var payload models.NoteItem
+		if err := json.Unmarshal(req.Payload, &payload); err != nil {
+			return responses.Error("INVALID_PAYLOAD", "Failed to parse note payload")
+		}
+		data, err := r.NotesService.CreateNote(payload)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "notes.update":
+		var payload map[string]interface{}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil {
+			return responses.Error("INVALID_PAYLOAD", "Failed to parse note update payload")
+		}
+		id, _ := payload["id"].(string)
+		if id == "" {
+			return responses.Error("INVALID_PAYLOAD", "Note ID is required")
+		}
+		data, err := r.NotesService.UpdateNote(id, payload)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "notes.delete":
+		var payload struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" {
+			return responses.Error("INVALID_PAYLOAD", "Note ID is required")
+		}
+		if err := r.NotesService.DeleteNote(payload.ID); err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(map[string]bool{"deleted": true})
+	case "ideas.list":
+		data, err := r.IdeasService.ListIdeas()
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "ideas.get":
+		var payload struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" {
+			return responses.Error("INVALID_PAYLOAD", "Idea ID is required")
+		}
+		data, err := r.IdeasService.GetIdea(payload.ID)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "ideas.create":
+		var payload models.IdeaItem
+		if err := json.Unmarshal(req.Payload, &payload); err != nil {
+			return responses.Error("INVALID_PAYLOAD", "Failed to parse idea payload")
+		}
+		data, err := r.IdeasService.CreateIdea(payload)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "ideas.update":
+		var payload map[string]interface{}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil {
+			return responses.Error("INVALID_PAYLOAD", "Failed to parse idea update payload")
+		}
+		id, _ := payload["id"].(string)
+		if id == "" {
+			return responses.Error("INVALID_PAYLOAD", "Idea ID is required")
+		}
+		data, err := r.IdeasService.UpdateIdea(id, payload)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "ideas.removeDoc":
+		var payload struct {
+			ID  string `json:"id"`
+			URL string `json:"url"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" || payload.URL == "" {
+			return responses.Error("INVALID_PAYLOAD", "Idea id and url are required")
+		}
+		data, err := r.IdeasService.RemoveDoc(payload.ID, payload.URL)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		_ = r.deleteStorageIfUnreferencedForIdea(payload.URL, payload.ID)
+		return responses.Success(data)
+	case "ideas.delete":
+		var payload struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" {
+			return responses.Error("INVALID_PAYLOAD", "Idea ID is required")
+		}
+		if existing, getErr := r.IdeasService.GetIdea(payload.ID); getErr == nil && existing != nil {
+			for _, docURL := range existing.Docs {
+				_ = r.deleteStorageIfUnreferencedForIdea(docURL, payload.ID)
+			}
+			if existing.Thumbnail != "" {
+				_ = r.deleteStorageIfUnreferencedForIdea(existing.Thumbnail, payload.ID)
+			}
+		}
+		if err := r.IdeasService.DeleteIdea(payload.ID); err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(map[string]bool{"deleted": true})
 	default:
 		return responses.Error("UNKNOWN_ACTION", "The requested action is not supported")
 	}
@@ -651,11 +851,50 @@ func (r *Router) isURLReferencedInRecords(targetURL, skipRecordID string) bool {
 	return false
 }
 
+func (r *Router) isURLReferencedInIdeas(targetURL, skipIdeaID string) bool {
+	fileID := r.StorageService.ExtractFileIDFromURL(targetURL)
+	if fileID == "" {
+		return false
+	}
+	ideas, err := r.IdeasService.ListIdeas()
+	if err != nil {
+		return false
+	}
+	for _, idea := range ideas {
+		if idea.ID == skipIdeaID {
+			continue
+		}
+		if r.StorageService.ExtractFileIDFromURL(idea.Thumbnail) == fileID {
+			return true
+		}
+		for _, d := range idea.Docs {
+			if r.StorageService.ExtractFileIDFromURL(d) == fileID {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (r *Router) deleteStorageIfUnreferenced(rawURL, skipProjectID, skipRecordID string) error {
 	if strings.TrimSpace(rawURL) == "" {
 		return nil
 	}
-	if r.isURLReferencedInProjects(rawURL, skipProjectID) || r.isURLReferencedInRecords(rawURL, skipRecordID) {
+	if r.isURLReferencedInProjects(rawURL, skipProjectID) ||
+		r.isURLReferencedInRecords(rawURL, skipRecordID) ||
+		r.isURLReferencedInIdeas(rawURL, "") {
+		return nil
+	}
+	return r.StorageService.DeleteFileByURL(rawURL)
+}
+
+func (r *Router) deleteStorageIfUnreferencedForIdea(rawURL, skipIdeaID string) error {
+	if strings.TrimSpace(rawURL) == "" {
+		return nil
+	}
+	if r.isURLReferencedInProjects(rawURL, "") ||
+		r.isURLReferencedInRecords(rawURL, "") ||
+		r.isURLReferencedInIdeas(rawURL, skipIdeaID) {
 		return nil
 	}
 	return r.StorageService.DeleteFileByURL(rawURL)

@@ -19,6 +19,8 @@ type Config struct {
 	ColRecords       string
 	ColRecordEntries string
 	ColPlans         string
+	ColNotes         string
+	ColIdeas         string
 	ColActivityLogs  string
 }
 
@@ -37,7 +39,13 @@ func LoadConfig() *Config {
 		ColRecords:       os.Getenv("APPWRITE_COLLECTION_RECORDS"),
 		ColRecordEntries: os.Getenv("APPWRITE_COLLECTION_RECORD_ENTRIES"),
 		ColPlans:         os.Getenv("APPWRITE_COLLECTION_PLANS"),
+		ColNotes:         os.Getenv("APPWRITE_COLLECTION_NOTES"),
+		ColIdeas:         os.Getenv("APPWRITE_COLLECTION_IDEAS"),
 		ColActivityLogs:  os.Getenv("APPWRITE_COLLECTION_ACTIVITY_LOGS"),
+	}
+
+	if cfg.ColPlans == "" {
+		cfg.ColPlans = "plans"
 	}
 
 	if cfg.StorageBucketID == "" {
