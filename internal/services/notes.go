@@ -88,18 +88,26 @@ func (s *NotesService) ListNotes() ([]models.NoteItem, error) {
 	resp, err := s.Databases.ListDocuments(
 		s.Config.DatabaseID,
 		colID,
-		s.Databases.WithListDocumentsQueries([]string{`limit(100)`, `orderDesc("$createdAt")`}),
 	)
 	if err != nil {
 		return nil, err
 	}
 
-	notes := make([]models.NoteItem, 0, len(resp.Documents))
-	for _, doc := range resp.Documents {
-		var raw models.AppwriteNote
-		if err := doc.Decode(&raw); err == nil {
-			notes = append(notes, mapAppwriteNote(doc.Id, raw))
+	var customList struct {
+		Documents []models.AppwriteNote `json:"documents"`
+	}
+	if err := resp.Decode(&customList); err != nil {
+		return nil, fmt.Errorf("failed to decode notes list: %w", err)
+	}
+
+	notes := make([]models.NoteItem, 0, len(customList.Documents))
+	for i := len(customList.Documents) - 1; i >= 0; i-- {
+		raw := customList.Documents[i]
+		docID := raw.ID
+		if i < len(resp.Documents) && resp.Documents[i].Id != "" {
+			docID = resp.Documents[i].Id
 		}
+		notes = append(notes, mapAppwriteNote(docID, raw))
 	}
 	return notes, nil
 }

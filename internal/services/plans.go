@@ -123,18 +123,26 @@ func (s *PlansService) ListPlans() ([]models.Plan, error) {
 	resp, err := s.Databases.ListDocuments(
 		s.Config.DatabaseID,
 		colID,
-		s.Databases.WithListDocumentsQueries([]string{`limit(100)`, `orderDesc("$createdAt")`}),
 	)
 	if err != nil {
 		return nil, err
 	}
 
-	plans := make([]models.Plan, 0, len(resp.Documents))
-	for _, doc := range resp.Documents {
-		var raw models.AppwritePlan
-		if err := doc.Decode(&raw); err == nil {
-			plans = append(plans, mapAppwritePlan(doc.Id, raw))
+	var customList struct {
+		Documents []models.AppwritePlan `json:"documents"`
+	}
+	if err := resp.Decode(&customList); err != nil {
+		return nil, fmt.Errorf("failed to decode plans list: %w", err)
+	}
+
+	plans := make([]models.Plan, 0, len(customList.Documents))
+	for i := len(customList.Documents) - 1; i >= 0; i-- {
+		raw := customList.Documents[i]
+		docID := raw.ID
+		if i < len(resp.Documents) && resp.Documents[i].Id != "" {
+			docID = resp.Documents[i].Id
 		}
+		plans = append(plans, mapAppwritePlan(docID, raw))
 	}
 	return plans, nil
 }
