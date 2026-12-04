@@ -575,7 +575,16 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		}
 		return responses.Success(data)
 	case "stats.get":
-		data, err := r.StatsService.GetStats()
+		var payload struct {
+			Category  string `json:"category"`
+			Workspace string `json:"workspace"`
+		}
+		_ = json.Unmarshal(req.Payload, &payload)
+		filter := strings.TrimSpace(payload.Category)
+		if filter == "" {
+			filter = strings.TrimSpace(payload.Workspace)
+		}
+		data, err := r.StatsService.GetStats(filter)
 		if err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}

@@ -124,24 +124,44 @@ type AppwriteRecord struct {
 }
 
 type ActivityLog struct {
-	ID     string `json:"id"`
-	Action string `json:"action"`
-	Label  string `json:"label"`
-	Status string `json:"status"`
+	ID       string `json:"id"`
+	Action   string `json:"action"`
+	Label    string `json:"label"`
+	Status   string `json:"status"`
+	Date     string `json:"date,omitempty"`
+	Kind     string `json:"kind,omitempty"`
+	TargetID string `json:"targetId,omitempty"`
 }
 
 type OnTimeVsMissed struct {
-	OnTime int `json:"onTime"`
-	Missed int `json:"missed"`
+	OnTime      int `json:"onTime"`
+	Missed      int `json:"missed"`
+	OnTimeCount int `json:"onTimeCount"`
+	MissedCount int `json:"missedCount"`
+}
+
+type MilestoneStat struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Category string `json:"category"`
+	Date     string `json:"date"`
+	Kind     string `json:"kind"`
+	Status   string `json:"status"`
 }
 
 type StatsData struct {
-	TasksCompleted  int            `json:"tasksCompleted"`
-	SuccessRate     int            `json:"successRate"`
-	HoursLogged     int            `json:"hoursLogged"`
-	ActiveProjects  int            `json:"activeProjects"`
-	WeeklyWork      []int          `json:"weeklyWork"`
-	OnTimeVsMissed  OnTimeVsMissed `json:"onTimeVsMissed"`
+	TasksCompleted    int             `json:"tasksCompleted"`
+	CompletedThisWeek int             `json:"completedThisWeek"`
+	SuccessRate       int             `json:"successRate"`
+	HoursLogged       int             `json:"hoursLogged"`
+	LogsThisWeek      int             `json:"logsThisWeek"`
+	TotalLogs         int             `json:"totalLogs"`
+	ActiveProjects    int             `json:"activeProjects"`
+	ActiveReminders   int             `json:"activeReminders"`
+	WeeklyWork        []int           `json:"weeklyWork"`
+	WeeklyLabels      []string        `json:"weeklyLabels"`
+	OnTimeVsMissed    OnTimeVsMissed  `json:"onTimeVsMissed"`
+	NextMilestones    []MilestoneStat `json:"nextMilestones"`
 }
 
 type DashboardStats struct {
