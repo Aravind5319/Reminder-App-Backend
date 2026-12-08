@@ -11,6 +11,7 @@ type Config struct {
 	APIKey           string
 	DatabaseID       string
 	StorageBucketID  string
+	FCMProviderID    string
 	ColCategories    string
 	ColTasks         string
 	ColReminders     string
@@ -31,6 +32,7 @@ func LoadConfig() *Config {
 		APIKey:           os.Getenv("APPWRITE_API_KEY"),
 		DatabaseID:       os.Getenv("APPWRITE_DATABASE_ID"),
 		StorageBucketID:  os.Getenv("APPWRITE_STORAGE_BUCKET_ID"),
+		FCMProviderID:    os.Getenv("APPWRITE_FCM_PROVIDER_ID"),
 		ColCategories:    os.Getenv("APPWRITE_COLLECTION_CATEGORIES"),
 		ColTasks:         os.Getenv("APPWRITE_COLLECTION_TASKS"),
 		ColReminders:     os.Getenv("APPWRITE_COLLECTION_REMINDERS"),
@@ -50,6 +52,10 @@ func LoadConfig() *Config {
 
 	if cfg.StorageBucketID == "" {
 		cfg.StorageBucketID = "6b103be8001a6eb4405a"
+	}
+
+	if cfg.FCMProviderID == "" {
+		cfg.FCMProviderID = "6b1768f80023ba17ff1e"
 	}
 
 	// Fallback to Appwrite's automatically injected variables if custom ones aren't set
