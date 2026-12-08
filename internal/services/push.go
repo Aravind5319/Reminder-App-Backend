@@ -32,7 +32,7 @@ func NewPushService(cfg *config.Config, msg *messaging.Messaging, usr *users.Use
 	}
 }
 
-func (s *PushService) CollectPushTargetIDs(preferredTargetID string) ([]string, error) {
+func (s *PushService) CollectPushTargetIDs(userID, userEmail, preferredTargetID string) ([]string, error) {
 	if s.Users == nil {
 		return nil, fmt.Errorf("users client unavailable")
 	}
@@ -40,20 +40,10 @@ func (s *PushService) CollectPushTargetIDs(preferredTargetID string) ([]string, 
 	seen := make(map[string]bool)
 	var out []string
 
-	if cleanPref := strings.TrimSpace(preferredTargetID); cleanPref != "" {
-		seen[cleanPref] = true
-		out = append(out, cleanPref)
-	}
-
-	userList, err := s.Users.List()
-	if err != nil {
-		return out, err
-	}
-
-	for _, u := range userList.Users {
-		targetsResp, tErr := s.Users.ListTargets(u.Id)
+	appendUserTargets := func(uid string) {
+		targetsResp, tErr := s.Users.ListTargets(uid)
 		if tErr != nil || targetsResp == nil {
-			continue
+			return
 		}
 		for _, t := range targetsResp.Targets {
 			if t.Expired || !strings.EqualFold(t.ProviderType, "push") {
@@ -69,17 +59,41 @@ func (s *PushService) CollectPushTargetIDs(preferredTargetID string) ([]string, 
 		}
 	}
 
+	if cleanPref := strings.TrimSpace(preferredTargetID); cleanPref != "" {
+		seen[cleanPref] = true
+		out = append(out, cleanPref)
+	}
+
+	cleanUID := strings.TrimSpace(userID)
+	cleanEmail := strings.TrimSpace(userEmail)
+
+	if cleanUID != "" {
+		appendUserTargets(cleanUID)
+		return out, nil
+	}
+
+	userList, err := s.Users.List()
+	if err != nil {
+		return out, err
+	}
+
+	for _, u := range userList.Users {
+		if cleanEmail != "" && !strings.EqualFold(strings.TrimSpace(u.Email), cleanEmail) {
+			continue
+		}
+		appendUserTargets(u.Id)
+	}
+
 	return out, nil
 }
 
 // NotifyAlarmSync dispatches a best-effort high-priority FCM wake data payload
-// to registered mobile targets so alarms created, snoozed, or turned off on PC
-// immediately sync to Android's native AlarmManager even when closed/screen-off.
-func (s *PushService) NotifyAlarmSync(event, entityID, title string) {
+// to ALL registered targets (Android phones + Web browsers) belonging to the user.
+func (s *PushService) NotifyAlarmSync(userID, userEmail, event, entityID, title string) {
 	if s.Messaging == nil {
 		return
 	}
-	targetIDs, err := s.CollectPushTargetIDs("")
+	targetIDs, err := s.CollectPushTargetIDs(userID, userEmail, "")
 	if err != nil || len(targetIDs) == 0 {
 		return
 	}
@@ -100,17 +114,17 @@ func (s *PushService) NotifyAlarmSync(event, entityID, title string) {
 	)
 }
 
-func (s *PushService) SendTestPush(preferredTargetID string) PushTestResult {
-	targetIDs, collectErr := s.CollectPushTargetIDs(preferredTargetID)
+func (s *PushService) SendTestPush(userID, userEmail, preferredTargetID string) PushTestResult {
+	targetIDs, collectErr := s.CollectPushTargetIDs(userID, userEmail, preferredTargetID)
 	res := PushTestResult{
 		TargetCount: len(targetIDs),
 		TargetIDs:   targetIDs,
 	}
 	if len(targetIDs) == 0 {
 		if collectErr != nil {
-			res.Error = fmt.Sprintf("Failed to query user push targets (verify API Key has users.read): %v", collectErr)
+			res.Error = fmt.Sprintf("Failed to query user push targets (verify API Key has users.read & targets.read): %v", collectErr)
 		} else {
-			res.Error = "No active Android FCM push target registered yet. Open & sign in on the Android APK first."
+			res.Error = "No active FCM push target registered yet for this account. Allow notifications on PC Web or sign in on the Android APK."
 		}
 		return res
 	}

@@ -12,8 +12,10 @@ import (
 )
 
 type RequestPayload struct {
-	Action  string          `json:"action"`
-	Payload json.RawMessage `json:"payload"`
+	Action    string          `json:"action"`
+	Payload   json.RawMessage `json:"payload"`
+	UserID    string          `json:"userId,omitempty"`
+	UserEmail string          `json:"userEmail,omitempty"`
 }
 
 type Router struct {
@@ -120,7 +122,7 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
 		if data != nil {
-			r.PushService.NotifyAlarmSync("reminders.create", data.ID, data.TaskId)
+			r.PushService.NotifyAlarmSync(req.UserID, req.UserEmail, "reminders.create", data.ID, data.TaskId)
 		}
 		return responses.Success(data)
 	case "reminders.update":
@@ -138,7 +140,7 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
 		if data != nil {
-			r.PushService.NotifyAlarmSync("reminders.update", data.ID, data.TaskId)
+			r.PushService.NotifyAlarmSync(req.UserID, req.UserEmail, "reminders.update", data.ID, data.TaskId)
 		}
 		return responses.Success(data)
 	case "reminders.complete":
@@ -155,7 +157,7 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		if err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
-		r.PushService.NotifyAlarmSync("reminders.complete", payload.ID, "")
+		r.PushService.NotifyAlarmSync(req.UserID, req.UserEmail, "reminders.complete", payload.ID, "")
 		return responses.Success(data)
 	case "reminders.delete":
 		var payload struct {
@@ -168,7 +170,7 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		if err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
-		r.PushService.NotifyAlarmSync("reminders.delete", payload.ID, "")
+		r.PushService.NotifyAlarmSync(req.UserID, req.UserEmail, "reminders.delete", payload.ID, "")
 		return responses.Success(nil)
 	case "projects.list":
 		data, err := r.ProjectsService.ListProjects()
@@ -646,7 +648,7 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
 		if data != nil {
-			r.PushService.NotifyAlarmSync("plans.create", data.ID, data.Title)
+			r.PushService.NotifyAlarmSync(req.UserID, req.UserEmail, "plans.create", data.ID, data.Title)
 		}
 		return responses.Success(data)
 	case "plans.update":
@@ -663,7 +665,7 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
 		if data != nil {
-			r.PushService.NotifyAlarmSync("plans.update", data.ID, data.Title)
+			r.PushService.NotifyAlarmSync(req.UserID, req.UserEmail, "plans.update", data.ID, data.Title)
 		}
 		return responses.Success(data)
 	case "plans.toggleStep":
@@ -678,7 +680,7 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		if err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
-		r.PushService.NotifyAlarmSync("plans.toggleStep", payload.PlanID, payload.StepID)
+		r.PushService.NotifyAlarmSync(req.UserID, req.UserEmail, "plans.toggleStep", payload.PlanID, payload.StepID)
 		return responses.Success(data)
 	case "plans.delete":
 		var payload struct {
@@ -690,7 +692,7 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		if err := r.PlansService.DeletePlan(payload.ID); err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
-		r.PushService.NotifyAlarmSync("plans.delete", payload.ID, "")
+		r.PushService.NotifyAlarmSync(req.UserID, req.UserEmail, "plans.delete", payload.ID, "")
 		return responses.Success(map[string]bool{"deleted": true})
 	case "notes.list":
 		data, err := r.NotesService.ListNotes()
@@ -838,14 +840,14 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		if err := r.AlarmsService.DismissAlarm(payload.Source, payload.ID, payload.ParentID); err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
-		r.PushService.NotifyAlarmSync("alarms.dismiss", payload.ID, payload.Source)
+		r.PushService.NotifyAlarmSync(req.UserID, req.UserEmail, "alarms.dismiss", payload.ID, payload.Source)
 		return responses.Success(map[string]bool{"dismissed": true})
 	case "push.test":
 		var payload struct {
 			TargetID string `json:"targetId"`
 		}
 		_ = json.Unmarshal(req.Payload, &payload)
-		return responses.Success(r.PushService.SendTestPush(payload.TargetID))
+		return responses.Success(r.PushService.SendTestPush(req.UserID, req.UserEmail, payload.TargetID))
 	default:
 		return responses.Error("UNKNOWN_ACTION", "The requested action is not supported")
 	}
