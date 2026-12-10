@@ -2,6 +2,7 @@ package services
 
 import (
 	"fmt"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -95,8 +96,20 @@ func parsePlanStepClock(dateStr, timeStr string, loc *time.Location) (time.Time,
 	return time.Date(parsed.Year(), parsed.Month(), parsed.Day(), hh, mm, ss, 0, loc), true
 }
 
+func resolveDefaultLocation() *time.Location {
+	if tz := strings.TrimSpace(os.Getenv("TZ")); tz != "" {
+		if loc, err := time.LoadLocation(tz); err == nil {
+			return loc
+		}
+	}
+	if ist, err := time.LoadLocation("Asia/Kolkata"); err == nil {
+		return ist
+	}
+	return time.FixedZone("IST", 5*3600+30*60)
+}
+
 func (s *AlarmsService) ListDueAlarms() ([]models.DueAlarm, error) {
-	now := time.Now().In(time.Local)
+	now := time.Now().In(resolveDefaultLocation())
 	todayStart := startOfDay(now)
 
 	type alarmEntry struct {
@@ -115,7 +128,8 @@ func (s *AlarmsService) ListDueAlarms() ([]models.DueAlarm, error) {
 			if isDone {
 				continue
 			}
-			if !strings.Contains(strings.ToLower(r.Type), "alarm") {
+			typeLower := strings.ToLower(strings.TrimSpace(r.Type))
+			if typeLower == "none" || typeLower == "off" {
 				continue
 			}
 

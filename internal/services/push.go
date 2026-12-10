@@ -3,8 +3,10 @@ package services
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"openruntimes/handler/internal/config"
+	"openruntimes/handler/internal/models"
 
 	"github.com/appwrite/sdk-for-go/messaging"
 	"github.com/appwrite/sdk-for-go/users"
@@ -151,4 +153,88 @@ func (s *PushService) SendTestPush(userID, userEmail, preferredTargetID string) 
 		res.MessageID = msg.Id
 	}
 	return res
+}
+
+// NotifyDueAlarms sends visible high-priority FCM push notifications for due reminders,
+// plan milestones, and project deadlines to all registered targets (Android + Web).
+// If recentWindow > 0, only items whose DueAt is within recentWindow of now are pushed
+// so periodic cron runs do not repeatedly notify for older un-dismissed items.
+func (s *PushService) NotifyDueAlarms(due []models.DueAlarm, recentWindow time.Duration) (int, error) {
+	if s.Messaging == nil || len(due) == 0 {
+		return 0, nil
+	}
+
+	targetIDs, err := s.CollectPushTargetIDs("", "", "")
+	if err != nil {
+		return 0, err
+	}
+	if len(targetIDs) == 0 {
+		return 0, nil
+	}
+
+	now := time.Now()
+	sentCount := 0
+	var lastErr error
+
+	for _, item := range due {
+		if recentWindow > 0 && strings.TrimSpace(item.DueAt) != "" {
+			if parsedDue, pErr := time.Parse(time.RFC3339, item.DueAt); pErr == nil {
+				age := now.Sub(parsedDue)
+				if age < -1*time.Minute || age > recentWindow {
+					continue
+				}
+			}
+		}
+
+		title := strings.TrimSpace(item.Title)
+		if title == "" {
+			title = "NEXUS Reminder"
+		}
+		prefix := "REMINDER"
+		targetRoute := "/reminders"
+		switch item.Source {
+		case "planStep":
+			prefix = "PLAN MILESTONE"
+			targetRoute = "/plans"
+		case "project":
+			prefix = "PROJECT DEADLINE"
+			targetRoute = "/projects"
+		}
+		fullTitle := fmt.Sprintf("%s: %s", prefix, title)
+
+		body := "Scheduled reminder/milestone is due now."
+		if strings.TrimSpace(item.ScheduleLabel) != "" {
+			body = fmt.Sprintf("Scheduled: %s", strings.TrimSpace(item.ScheduleLabel))
+			if strings.TrimSpace(item.Category) != "" {
+				body = fmt.Sprintf("%s · %s", body, strings.TrimSpace(item.Category))
+			}
+		} else if strings.TrimSpace(item.Category) != "" {
+			body = fmt.Sprintf("Workspace: %s · Due now", strings.TrimSpace(item.Category))
+		}
+
+		_, pushErr := s.Messaging.CreatePush(
+			"unique()",
+			s.Messaging.WithCreatePushTargets(targetIDs),
+			s.Messaging.WithCreatePushTitle(fullTitle),
+			s.Messaging.WithCreatePushBody(body),
+			s.Messaging.WithCreatePushData(map[string]interface{}{
+				"nexusSync":   "1",
+				"event":       "alarms.due",
+				"source":      item.Source,
+				"entityId":    item.SourceID,
+				"alarmId":     item.ID,
+				"title":       item.Title,
+				"targetRoute": targetRoute,
+			}),
+			s.Messaging.WithCreatePushPriority("high"),
+			s.Messaging.WithCreatePushContentAvailable(true),
+		)
+		if pushErr != nil {
+			lastErr = pushErr
+		} else {
+			sentCount++
+		}
+	}
+
+	return sentCount, lastErr
 }

@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"strings"
+	"time"
 
 	"openruntimes/handler/internal/appwrite"
 	"openruntimes/handler/internal/config"
@@ -62,12 +63,20 @@ func NewRouter(cfg *config.Config) *Router {
 
 func (r *Router) Handle(reqBody string) responses.APIResponse {
 	if strings.TrimSpace(reqBody) == "" {
-		// Support Appwrite scheduled cron execution
+		// Support Appwrite scheduled cron execution: list due items and push FCM notifications
 		due, err := r.AlarmsService.ListDueAlarms()
 		if err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
-		return responses.Success(due)
+		pushed, pushErr := r.PushService.NotifyDueAlarms(due, 10*time.Minute)
+		res := map[string]interface{}{
+			"due":    due,
+			"pushed": pushed,
+		}
+		if pushErr != nil {
+			res["pushError"] = pushErr.Error()
+		}
+		return responses.Success(res)
 	}
 
 	var req RequestPayload
@@ -848,6 +857,20 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		}
 		_ = json.Unmarshal(req.Payload, &payload)
 		return responses.Success(r.PushService.SendTestPush(req.UserID, req.UserEmail, payload.TargetID))
+	case "alarms.pushDue":
+		due, err := r.AlarmsService.ListDueAlarms()
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		pushed, pushErr := r.PushService.NotifyDueAlarms(due, 0)
+		res := map[string]interface{}{
+			"dueCount": len(due),
+			"pushed":   pushed,
+		}
+		if pushErr != nil {
+			res["pushError"] = pushErr.Error()
+		}
+		return responses.Success(res)
 	default:
 		return responses.Error("UNKNOWN_ACTION", "The requested action is not supported")
 	}
