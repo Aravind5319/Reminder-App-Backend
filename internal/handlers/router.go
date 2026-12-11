@@ -97,6 +97,27 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
 		return responses.Success(data)
+	case "categories.create":
+		var payload models.Category
+		if err := json.Unmarshal(req.Payload, &payload); err != nil {
+			return responses.Error("INVALID_PAYLOAD", "Failed to parse category payload")
+		}
+		data, err := r.CategoriesService.CreateCategory(payload)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "categories.delete":
+		var payload struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" {
+			return responses.Error("INVALID_PAYLOAD", "Category ID is required")
+		}
+		if err := r.CategoriesService.DeleteCategory(payload.ID); err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(map[string]bool{"deleted": true})
 	case "tasks.list":
 		data, err := r.TasksService.ListTasks()
 		if err != nil {

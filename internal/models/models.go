@@ -21,10 +21,12 @@ type Task struct {
 }
 
 type Category struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Color string `json:"color"`
-	Icons string `json:"icons,omitempty"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Color       string `json:"color"`
+	Icon        string `json:"icon,omitempty"`
+	Icons       string `json:"icons,omitempty"`
+	Description string `json:"description,omitempty"`
 }
 
 type ProgressEntry struct {

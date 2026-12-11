@@ -110,7 +110,6 @@ func resolveDefaultLocation() *time.Location {
 
 func (s *AlarmsService) ListDueAlarms() ([]models.DueAlarm, error) {
 	now := time.Now().In(resolveDefaultLocation())
-	todayStart := startOfDay(now)
 
 	type alarmEntry struct {
 		alarm  models.DueAlarm
@@ -200,33 +199,6 @@ func (s *AlarmsService) ListDueAlarms() ([]models.DueAlarm, error) {
 							IsRecurring:   false,
 						},
 						sortAt: dueAt,
-					})
-				}
-			}
-		}
-	}
-
-	// 3. Project Target Deadlines due today or overdue
-	if projects, err := s.ProjectsService.ListProjects(); err == nil {
-		for _, proj := range projects {
-			if strings.EqualFold(proj.Status, "Completed") || strings.EqualFold(proj.Status, "Archived") {
-				continue
-			}
-			if targetAt, ok := parseStatsDate(proj.TargetDate); ok {
-				targetDay := startOfDay(targetAt)
-				if !targetDay.After(todayStart) {
-					entries = append(entries, alarmEntry{
-						alarm: models.DueAlarm{
-							ID:            fmt.Sprintf("proj-%s-%s", proj.ID, targetDay.Format("2006-01-02")),
-							Source:        "project",
-							SourceID:      proj.ID,
-							Title:         fmt.Sprintf("Project Deadline: %s", proj.Title),
-							ScheduleLabel: targetDay.Format("Target Jan 02, 2006"),
-							DueAt:         targetDay.Format(time.RFC3339),
-							Category:      proj.Category,
-							IsRecurring:   false,
-						},
-						sortAt: targetDay,
 					})
 				}
 			}
