@@ -2,6 +2,7 @@ package services
 
 import (
 	"fmt"
+	"strings"
 	"openruntimes/handler/internal/config"
 	"openruntimes/handler/internal/models"
 
@@ -17,6 +18,52 @@ func NewRemindersService(cfg *config.Config, db *databases.Databases) *Reminders
 	return &RemindersService{
 		Config:    cfg,
 		Databases: db,
+	}
+}
+
+func enrichReminderTarget(r *models.Reminder, projectMap map[string]struct{ title, category string }) {
+	raw := strings.TrimSpace(r.TaskId)
+	if strings.HasPrefix(raw, "cat:") {
+		rest := strings.TrimPrefix(raw, "cat:")
+		parts := strings.SplitN(rest, "|", 2)
+		catName := strings.TrimSpace(parts[0])
+		title := ""
+		if len(parts) > 1 {
+			title = strings.TrimSpace(parts[1])
+		}
+		if title == "" {
+			title = catName
+		}
+		if catName != "" && !strings.EqualFold(catName, "Standalone") {
+			r.Category = catName
+		}
+		if r.Title == "" {
+			r.Title = title
+		}
+		return
+	}
+	if strings.HasPrefix(raw, "proj:") {
+		rest := strings.TrimPrefix(raw, "proj:")
+		parts := strings.SplitN(rest, "|", 2)
+		projID := strings.TrimSpace(parts[0])
+		title := ""
+		if len(parts) > 1 {
+			title = strings.TrimSpace(parts[1])
+		}
+		r.ProjectID = projID
+		if projectMap != nil {
+			if info, ok := projectMap[projID]; ok {
+				if title == "" {
+					title = info.title
+				}
+				if r.Category == "" && info.category != "" && !strings.EqualFold(info.category, "Standalone") {
+					r.Category = info.category
+				}
+			}
+		}
+		if r.Title == "" && title != "" {
+			r.Title = title
+		}
 	}
 }
 
@@ -43,6 +90,38 @@ func (s *RemindersService) ListReminders() ([]models.Reminder, error) {
 
 	for i := range customList.Documents {
 		customList.Documents[i].ID = response.Documents[i].Id
+	}
+
+	// Best-effort enrichment from projects & tasks collections
+	projectMap := make(map[string]struct{ title, category string })
+	if s.Config.ColProjects != "" && len(customList.Documents) > 0 {
+		if projResp, err := s.Databases.ListDocuments(s.Config.DatabaseID, s.Config.ColProjects); err == nil {
+			var projDocs struct {
+				Documents []struct {
+					Name       string `json:"name"`
+					Title      string `json:"title"`
+					Category   string `json:"category"`
+					CategoryID string `json:"categoryId"`
+				} `json:"documents"`
+			}
+			if err := projResp.Decode(&projDocs); err == nil {
+				for i, p := range projDocs.Documents {
+					title := strings.TrimSpace(p.Name)
+					if title == "" {
+						title = strings.TrimSpace(p.Title)
+					}
+					cat := strings.TrimSpace(p.CategoryID)
+					if cat == "" {
+						cat = strings.TrimSpace(p.Category)
+					}
+					projectMap[projResp.Documents[i].Id] = struct{ title, category string }{title: title, category: cat}
+				}
+			}
+		}
+	}
+
+	for i := range customList.Documents {
+		enrichReminderTarget(&customList.Documents[i], projectMap)
 	}
 
 	// Best-effort enrichment from tasks collection if taskId references a task document
@@ -113,6 +192,7 @@ func (s *RemindersService) GetReminder(id string) (*models.Reminder, error) {
 		return nil, fmt.Errorf("failed to decode reminder: %w", err)
 	}
 	reminder.ID = doc.Id
+	enrichReminderTarget(&reminder, nil)
 	return &reminder, nil
 }
 
@@ -146,6 +226,7 @@ func (s *RemindersService) CreateReminder(req models.Reminder) (*models.Reminder
 	var newReminder models.Reminder
 	if err := doc.Decode(&newReminder); err == nil {
 		newReminder.ID = doc.Id
+		enrichReminderTarget(&newReminder, nil)
 		return &newReminder, nil
 	}
 	return nil, fmt.Errorf("failed to decode newly created reminder: %v", err)
@@ -179,6 +260,7 @@ func (s *RemindersService) UpdateReminder(id string, req map[string]interface{})
 	var updatedReminder models.Reminder
 	if err := doc.Decode(&updatedReminder); err == nil {
 		updatedReminder.ID = doc.Id
+		enrichReminderTarget(&updatedReminder, nil)
 		return &updatedReminder, nil
 	}
 	return nil, fmt.Errorf("failed to decode updated reminder: %v", err)

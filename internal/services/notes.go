@@ -51,11 +51,16 @@ func parseStoredNotePayload(raw string) models.NotePayload {
 }
 
 func encodeStoredNotePayload(p models.NotePayload) string {
+	docs := p.Docs
+	if docs == nil {
+		docs = []string{}
+	}
 	encoded, err := json.Marshal(models.NotePayload{
 		Title:      strings.TrimSpace(p.Title),
 		Content:    strings.TrimSpace(p.Content),
 		IsPersonal: p.IsPersonal,
 		Pinned:     p.Pinned,
+		Docs:       docs,
 	})
 	if err != nil {
 		return "{}"
@@ -66,6 +71,10 @@ func encodeStoredNotePayload(p models.NotePayload) string {
 func mapAppwriteNote(id string, n models.AppwriteNote) models.NoteItem {
 	payload := parseStoredNotePayload(n.Notes)
 	isPersonal := payload.IsPersonal || strings.EqualFold(strings.TrimSpace(n.CategoryID), "Personal")
+	docs := payload.Docs
+	if docs == nil {
+		docs = []string{}
+	}
 	return models.NoteItem{
 		ID:         id,
 		Title:      payload.Title,
@@ -75,6 +84,7 @@ func mapAppwriteNote(id string, n models.AppwriteNote) models.NoteItem {
 		IsPersonal: isPersonal,
 		Pinned:     payload.Pinned,
 		Date:       n.Date,
+		Docs:       docs,
 		RawNotes:   n.Notes,
 	}
 }
@@ -166,6 +176,7 @@ func (s *NotesService) CreateNote(req models.NoteItem) (*models.NoteItem, error)
 		Content:    content,
 		IsPersonal: req.IsPersonal,
 		Pinned:     req.Pinned,
+		Docs:       req.Docs,
 	})
 
 	data := map[string]interface{}{
@@ -216,6 +227,7 @@ func (s *NotesService) UpdateNote(id string, req map[string]interface{}) (*model
 		Content:    existing.Content,
 		IsPersonal: existing.IsPersonal,
 		Pinned:     existing.Pinned,
+		Docs:       existing.Docs,
 	}
 	notesChanged := false
 	if title, ok := req["title"].(string); ok {
@@ -232,6 +244,19 @@ func (s *NotesService) UpdateNote(id string, req map[string]interface{}) (*model
 	}
 	if pinned, ok := req["pinned"].(bool); ok {
 		nextPayload.Pinned = pinned
+		notesChanged = true
+	}
+	if rawDocs, ok := req["docs"].([]interface{}); ok {
+		nextDocs := make([]string, 0, len(rawDocs))
+		for _, item := range rawDocs {
+			if sVal, ok := item.(string); ok && strings.TrimSpace(sVal) != "" {
+				nextDocs = append(nextDocs, strings.TrimSpace(sVal))
+			}
+		}
+		nextPayload.Docs = nextDocs
+		notesChanged = true
+	} else if strDocs, ok := req["docs"].([]string); ok {
+		nextPayload.Docs = strDocs
 		notesChanged = true
 	}
 

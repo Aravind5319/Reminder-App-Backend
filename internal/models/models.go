@@ -8,6 +8,7 @@ type Reminder struct {
 	IsEnabled    string `json:"isEnabled"`
 	Title        string `json:"title,omitempty"`
 	Category     string `json:"category,omitempty"`
+	ProjectID    string `json:"projectId,omitempty"`
 	Status       string `json:"status,omitempty"`
 }
 
@@ -221,22 +222,24 @@ type AppwritePlan struct {
 
 // Notes
 type NotePayload struct {
-	Title      string `json:"title"`
-	Content    string `json:"content"`
-	IsPersonal bool   `json:"isPersonal"`
-	Pinned     bool   `json:"pinned,omitempty"`
+	Title      string   `json:"title"`
+	Content    string   `json:"content"`
+	IsPersonal bool     `json:"isPersonal"`
+	Pinned     bool     `json:"pinned,omitempty"`
+	Docs       []string `json:"docs,omitempty"`
 }
 
 type NoteItem struct {
-	ID         string `json:"id"`
-	Title      string `json:"title"`
-	Content    string `json:"content"`
-	Category   string `json:"category"`
-	CategoryID string `json:"categoryId"`
-	IsPersonal bool   `json:"isPersonal"`
-	Pinned     bool   `json:"pinned,omitempty"`
-	Date       string `json:"date"`
-	RawNotes   string `json:"notes,omitempty"`
+	ID         string   `json:"id"`
+	Title      string   `json:"title"`
+	Content    string   `json:"content"`
+	Category   string   `json:"category"`
+	CategoryID string   `json:"categoryId"`
+	IsPersonal bool     `json:"isPersonal"`
+	Pinned     bool     `json:"pinned,omitempty"`
+	Date       string   `json:"date"`
+	Docs       []string `json:"docs"`
+	RawNotes   string   `json:"notes,omitempty"`
 }
 
 type AppwriteNote struct {
