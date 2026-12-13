@@ -128,7 +128,7 @@ func (s *AlarmsService) ListDueAlarms() ([]models.DueAlarm, error) {
 				continue
 			}
 			typeLower := strings.ToLower(strings.TrimSpace(r.Type))
-			if typeLower == "none" || typeLower == "off" {
+			if typeLower == "none" || typeLower == "off" || typeLower == "scratchpad" || strings.TrimSpace(r.TaskId) == "__QUICK_LIST__" {
 				continue
 			}
 

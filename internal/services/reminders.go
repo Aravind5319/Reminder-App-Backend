@@ -221,6 +221,9 @@ func (s *RemindersService) CreateReminder(req models.Reminder) (*models.Reminder
 		"type":         reminderType,
 		"isEnabled":    isEnabled,
 	}
+	if req.List != "" {
+		data["list"] = req.List
+	}
 
 	doc, err := s.Databases.CreateDocument(
 		s.Config.DatabaseID,
@@ -248,6 +251,7 @@ func (s *RemindersService) UpdateReminder(id string, req map[string]interface{})
 		"reminderTime": true,
 		"type":         true,
 		"isEnabled":    true,
+		"list":         true,
 	}
 
 	updateData := make(map[string]interface{})

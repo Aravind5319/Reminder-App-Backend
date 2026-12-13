@@ -6,6 +6,7 @@ type Reminder struct {
 	ReminderTime string `json:"reminderTime"`
 	Type         string `json:"type"`
 	IsEnabled    string `json:"isEnabled"`
+	List         string `json:"list,omitempty"`
 	Title        string `json:"title,omitempty"`
 	Category     string `json:"category,omitempty"`
 	ProjectID    string `json:"projectId,omitempty"`
