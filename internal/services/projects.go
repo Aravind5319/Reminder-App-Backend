@@ -16,6 +16,7 @@ import (
 type ProjectsService struct {
 	Config    *config.Config
 	Databases *databases.Databases
+	Scope     UserScope
 }
 
 func NewProjectsService(cfg *config.Config, db *databases.Databases) *ProjectsService {
@@ -140,6 +141,9 @@ func (s *ProjectsService) ListProjects() ([]models.Project, error) {
 
 	projects := make([]models.Project, 0, len(customList.Documents))
 	for i, appProject := range customList.Documents {
+		if i < len(response.Documents) && !DocBelongsToUser(response.Documents[i].Permissions, s.Scope) {
+			continue
+		}
 		projects = append(projects, mapAppwriteProject(response.Documents[i].Id, appProject))
 	}
 
@@ -189,6 +193,7 @@ func (s *ProjectsService) CreateProject(req models.Project) (*models.Project, er
 		s.Config.ColProjects,
 		"unique()",
 		appwriteReq,
+		CreateDocOptions(s.Databases, s.Scope.UserID)...,
 	)
 	if err != nil {
 		return nil, err

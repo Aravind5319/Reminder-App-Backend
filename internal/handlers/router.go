@@ -88,6 +88,67 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		return responses.Error("VALIDATION_ERROR", "Action is required")
 	}
 
+	sr := r.withScope(req.UserID, req.UserEmail)
+	return sr.dispatch(req)
+}
+
+func (r *Router) withScope(userID, userEmail string) *Router {
+	scope := services.UserScope{
+		UserID:    strings.TrimSpace(userID),
+		UserEmail: strings.TrimSpace(userEmail),
+	}
+
+	remSvc := *r.RemindersService
+	remSvc.Scope = scope
+	taskSvc := *r.TasksService
+	taskSvc.Scope = scope
+	projSvc := *r.ProjectsService
+	projSvc.Scope = scope
+	recSvc := *r.RecordsService
+	recSvc.Scope = scope
+	planSvc := *r.PlansService
+	planSvc.Scope = scope
+	noteSvc := *r.NotesService
+	noteSvc.Scope = scope
+	ideaSvc := *r.IdeasService
+	ideaSvc.Scope = scope
+	catSvc := *r.CategoriesService
+	catSvc.Scope = scope
+
+	dashSvc := *r.DashboardService
+	dashSvc.RemindersService = &remSvc
+	dashSvc.ProjectsService = &projSvc
+	dashSvc.RecordsService = &recSvc
+
+	statsSvc := *r.StatsService
+	statsSvc.RemindersService = &remSvc
+	statsSvc.ProjectsService = &projSvc
+	statsSvc.RecordsService = &recSvc
+
+	alarmSvc := *r.AlarmsService
+	alarmSvc.RemindersService = &remSvc
+	alarmSvc.PlansService = &planSvc
+	alarmSvc.ProjectsService = &projSvc
+
+	return &Router{
+		Config:            r.Config,
+		RemindersService:  &remSvc,
+		TasksService:      &taskSvc,
+		ProjectsService:   &projSvc,
+		RecordsService:    &recSvc,
+		PlansService:      &planSvc,
+		NotesService:      &noteSvc,
+		IdeasService:      &ideaSvc,
+		AlarmsService:     &alarmSvc,
+		DashboardService:  &dashSvc,
+		StatsService:      &statsSvc,
+		CategoriesService: &catSvc,
+		StorageService:    r.StorageService,
+		PushService:       r.PushService,
+	}
+}
+
+func (r *Router) dispatch(req RequestPayload) responses.APIResponse {
 	switch req.Action {
 	case "ping":
 		return responses.Success("pong")
@@ -103,6 +164,16 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 			return responses.Error("INVALID_PAYLOAD", "Failed to parse category payload")
 		}
 		data, err := r.CategoriesService.CreateCategory(payload)
+		if err != nil {
+			return responses.Error("DATABASE_ERROR", err.Error())
+		}
+		return responses.Success(data)
+	case "categories.update":
+		var payload models.Category
+		if err := json.Unmarshal(req.Payload, &payload); err != nil || payload.ID == "" {
+			return responses.Error("INVALID_PAYLOAD", "Category ID and payload are required")
+		}
+		data, err := r.CategoriesService.UpdateCategory(payload.ID, payload)
 		if err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}

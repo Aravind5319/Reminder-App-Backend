@@ -16,6 +16,7 @@ import (
 type RecordsService struct {
 	Config    *config.Config
 	Databases *databases.Databases
+	Scope     UserScope
 }
 
 func NewRecordsService(cfg *config.Config, db *databases.Databases) *RecordsService {
@@ -127,11 +128,13 @@ func isUnknownAttrError(err error, attr string) bool {
 }
 
 func (s *RecordsService) createDocWithDocsFallback(data map[string]interface{}) (*appwriteModels.Document, error) {
+	opts := CreateDocOptions(s.Databases, s.Scope.UserID)
 	doc, err := s.Databases.CreateDocument(
 		s.Config.DatabaseID,
 		s.Config.ColRecords,
 		"unique()",
 		data,
+		opts...,
 	)
 	if err != nil && isUnknownAttrError(err, "docs") {
 		delete(data, "docs")
@@ -140,6 +143,7 @@ func (s *RecordsService) createDocWithDocsFallback(data map[string]interface{}) 
 			s.Config.ColRecords,
 			"unique()",
 			data,
+			opts...,
 		)
 	}
 	return doc, err
@@ -183,13 +187,16 @@ func (s *RecordsService) ListRecords() ([]models.RecordItem, error) {
 		return nil, fmt.Errorf("failed to decode records list: %w", err)
 	}
 
-	results := make([]models.RecordItem, len(customList.Documents))
+	results := make([]models.RecordItem, 0, len(customList.Documents))
 	for i, doc := range customList.Documents {
+		if i < len(response.Documents) && !DocBelongsToUser(response.Documents[i].Permissions, s.Scope) {
+			continue
+		}
 		docID := doc.ID
 		if i < len(response.Documents) && response.Documents[i].Id != "" {
 			docID = response.Documents[i].Id
 		}
-		results[i] = mapAppwriteRecord(docID, doc)
+		results = append(results, mapAppwriteRecord(docID, doc))
 	}
 
 	return results, nil

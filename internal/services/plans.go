@@ -15,6 +15,7 @@ import (
 type PlansService struct {
 	Config    *config.Config
 	Databases *databases.Databases
+	Scope     UserScope
 }
 
 func NewPlansService(cfg *config.Config, db *databases.Databases) *PlansService {
@@ -137,6 +138,9 @@ func (s *PlansService) ListPlans() ([]models.Plan, error) {
 
 	plans := make([]models.Plan, 0, len(customList.Documents))
 	for i := len(customList.Documents) - 1; i >= 0; i-- {
+		if i < len(resp.Documents) && !DocBelongsToUser(resp.Documents[i].Permissions, s.Scope) {
+			continue
+		}
 		raw := customList.Documents[i]
 		docID := raw.ID
 		if i < len(resp.Documents) && resp.Documents[i].Id != "" {
@@ -200,7 +204,7 @@ func (s *PlansService) CreatePlan(req models.Plan) (*models.Plan, error) {
 		data["targetDate"] = formatToAppwriteDate(td)
 	}
 
-	doc, err := s.Databases.CreateDocument(s.Config.DatabaseID, colID, "unique()", data)
+	doc, err := s.Databases.CreateDocument(s.Config.DatabaseID, colID, "unique()", data, CreateDocOptions(s.Databases, s.Scope.UserID)...)
 	if err != nil {
 		return nil, err
 	}

@@ -11,6 +11,7 @@ import (
 type TasksService struct {
 	Config    *config.Config
 	Databases *databases.Databases
+	Scope     UserScope
 }
 
 func NewTasksService(cfg *config.Config, db *databases.Databases) *TasksService {
@@ -50,6 +51,9 @@ func (s *TasksService) ListTasks() ([]models.Task, error) {
 
 	tasks := make([]models.Task, 0, len(rawList.Documents))
 	for i, doc := range rawList.Documents {
+		if i < len(response.Documents) && !DocBelongsToUser(response.Documents[i].Permissions, s.Scope) {
+			continue
+		}
 		title := doc.Title
 		if title == "" {
 			title = doc.Name

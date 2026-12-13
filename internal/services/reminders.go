@@ -12,6 +12,7 @@ import (
 type RemindersService struct {
 	Config    *config.Config
 	Databases *databases.Databases
+	Scope     UserScope
 }
 
 func NewRemindersService(cfg *config.Config, db *databases.Databases) *RemindersService {
@@ -174,7 +175,15 @@ func (s *RemindersService) ListReminders() ([]models.Reminder, error) {
 		}
 	}
 
-	return customList.Documents, nil
+	filtered := make([]models.Reminder, 0, len(customList.Documents))
+	for i := range customList.Documents {
+		if i < len(response.Documents) && !DocBelongsToUser(response.Documents[i].Permissions, s.Scope) {
+			continue
+		}
+		filtered = append(filtered, customList.Documents[i])
+	}
+
+	return filtered, nil
 }
 
 func (s *RemindersService) GetReminder(id string) (*models.Reminder, error) {
@@ -218,6 +227,7 @@ func (s *RemindersService) CreateReminder(req models.Reminder) (*models.Reminder
 		s.Config.ColReminders,
 		"unique()",
 		data,
+		CreateDocOptions(s.Databases, s.Scope.UserID)...,
 	)
 	if err != nil {
 		return nil, err

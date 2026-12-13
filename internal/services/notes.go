@@ -15,6 +15,7 @@ import (
 type NotesService struct {
 	Config    *config.Config
 	Databases *databases.Databases
+	Scope     UserScope
 }
 
 func NewNotesService(cfg *config.Config, db *databases.Databases) *NotesService {
@@ -112,6 +113,9 @@ func (s *NotesService) ListNotes() ([]models.NoteItem, error) {
 
 	notes := make([]models.NoteItem, 0, len(customList.Documents))
 	for i := len(customList.Documents) - 1; i >= 0; i-- {
+		if i < len(resp.Documents) && !DocBelongsToUser(resp.Documents[i].Permissions, s.Scope) {
+			continue
+		}
 		raw := customList.Documents[i]
 		docID := raw.ID
 		if i < len(resp.Documents) && resp.Documents[i].Id != "" {
@@ -187,7 +191,7 @@ func (s *NotesService) CreateNote(req models.NoteItem) (*models.NoteItem, error)
 		data["category_id"] = categoryID
 	}
 
-	doc, err := s.Databases.CreateDocument(s.Config.DatabaseID, colID, "unique()", data)
+	doc, err := s.Databases.CreateDocument(s.Config.DatabaseID, colID, "unique()", data, CreateDocOptions(s.Databases, s.Scope.UserID)...)
 	if err != nil {
 		return nil, err
 	}

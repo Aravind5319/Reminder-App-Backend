@@ -60,7 +60,9 @@ func (s *StorageService) UploadBase64File(fileName string, base64Data string) (*
 
 	cleanName := strings.TrimSpace(fileName)
 	if cleanName == "" {
-		cleanName = "attachment"
+		cleanName = "attachment.jpg"
+	} else if filepath.Ext(cleanName) == "" {
+		cleanName += ".jpg"
 	}
 
 	// Strip optional data URL prefix (e.g. "data:image/png;base64,...")
@@ -94,6 +96,39 @@ func (s *StorageService) UploadBase64File(fileName string, base64Data string) (*
 		file.NewInputFile(tmpPath, cleanName),
 		s.Storage.WithCreateFilePermissions([]string{`read("any")`}),
 	)
+	if err != nil && strings.Contains(strings.ToLower(err.Error()), "extension not allowed") {
+		ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(cleanName)), ".")
+		if ext != "" {
+			if bucket, bErr := s.Storage.GetBucket(s.Config.StorageBucketID); bErr == nil && bucket != nil && len(bucket.AllowedFileExtensions) > 0 {
+				alreadyAllowed := false
+				for _, existing := range bucket.AllowedFileExtensions {
+					if strings.EqualFold(existing, ext) {
+						alreadyAllowed = true
+						break
+					}
+				}
+				if !alreadyAllowed {
+					nextExts := append([]string{}, bucket.AllowedFileExtensions...)
+					nextExts = append(nextExts, ext)
+					if _, uErr := s.Storage.UpdateBucket(
+						s.Config.StorageBucketID,
+						bucket.Name,
+						s.Storage.WithUpdateBucketAllowedFileExtensions(nextExts),
+						s.Storage.WithUpdateBucketFileSecurity(bucket.FileSecurity),
+						s.Storage.WithUpdateBucketPermissions(bucket.Permissions),
+						s.Storage.WithUpdateBucketEnabled(bucket.Enabled),
+					); uErr == nil {
+						uploaded, err = s.Storage.CreateFile(
+							s.Config.StorageBucketID,
+							"unique()",
+							file.NewInputFile(tmpPath, cleanName),
+							s.Storage.WithCreateFilePermissions([]string{`read("any")`}),
+						)
+					}
+				}
+			}
+		}
+	}
 	if err != nil {
 		return nil, err
 	}

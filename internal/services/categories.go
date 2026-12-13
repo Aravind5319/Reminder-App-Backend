@@ -14,6 +14,7 @@ import (
 type CategoriesService struct {
 	Config    *config.Config
 	Databases *databases.Databases
+	Scope     UserScope
 }
 
 func NewCategoriesService(cfg *config.Config, db *databases.Databases) *CategoriesService {
@@ -39,17 +40,25 @@ func (s *CategoriesService) ListCategories() ([]models.Category, error) {
 		return nil, fmt.Errorf("failed to decode list: %w", err)
 	}
 
+	out := make([]models.Category, 0, len(customList.Documents))
 	for i := range customList.Documents {
-		customList.Documents[i].ID = response.Documents[i].Id
-		if customList.Documents[i].Icons == "" && customList.Documents[i].Icon != "" {
-			customList.Documents[i].Icons = customList.Documents[i].Icon
+		if i < len(response.Documents) && !DocBelongsToUser(response.Documents[i].Permissions, s.Scope) {
+			continue
 		}
-		if customList.Documents[i].Icon == "" && customList.Documents[i].Icons != "" {
-			customList.Documents[i].Icon = customList.Documents[i].Icons
+		cat := customList.Documents[i]
+		if i < len(response.Documents) {
+			cat.ID = response.Documents[i].Id
 		}
+		if cat.Icons == "" && cat.Icon != "" {
+			cat.Icons = cat.Icon
+		}
+		if cat.Icon == "" && cat.Icons != "" {
+			cat.Icon = cat.Icons
+		}
+		out = append(out, cat)
 	}
 
-	return customList.Documents, nil
+	return out, nil
 }
 
 func (s *CategoriesService) CreateCategory(input models.Category) (*models.Category, error) {
@@ -81,6 +90,7 @@ func (s *CategoriesService) CreateCategory(input models.Category) (*models.Categ
 		s.Config.ColCategories,
 		id.Unique(),
 		docData,
+		CreateDocOptions(s.Databases, s.Scope.UserID)...,
 	)
 	if err != nil {
 		return nil, err
@@ -94,6 +104,51 @@ func (s *CategoriesService) CreateCategory(input models.Category) (*models.Categ
 		Icons:       icon,
 		Description: desc,
 	}, nil
+}
+
+func (s *CategoriesService) UpdateCategory(categoryID string, input models.Category) (*models.Category, error) {
+	updateData := map[string]interface{}{}
+	if strings.TrimSpace(input.Name) != "" {
+		updateData["name"] = strings.TrimSpace(input.Name)
+	}
+	if strings.TrimSpace(input.Color) != "" {
+		updateData["color"] = strings.TrimSpace(input.Color)
+	}
+	if input.Description != "" {
+		updateData["description"] = strings.TrimSpace(input.Description)
+	}
+	icon := strings.TrimSpace(input.Icon)
+	if icon == "" {
+		icon = strings.TrimSpace(input.Icons)
+	}
+	if icon != "" {
+		if icon == "__CLEAR__" {
+			updateData["icon"] = ""
+		} else {
+			updateData["icon"] = icon
+		}
+	}
+
+	updated, err := s.Databases.UpdateDocument(
+		s.Config.DatabaseID,
+		s.Config.ColCategories,
+		categoryID,
+		s.Databases.WithUpdateDocumentData(updateData),
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	var decoded models.Category
+	_ = updated.Decode(&decoded)
+	decoded.ID = updated.Id
+	if decoded.Icon == "" {
+		decoded.Icon = decoded.Icons
+	}
+	if decoded.Icons == "" {
+		decoded.Icons = decoded.Icon
+	}
+	return &decoded, nil
 }
 
 func (s *CategoriesService) DeleteCategory(categoryID string) error {

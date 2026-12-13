@@ -15,6 +15,7 @@ import (
 type IdeasService struct {
 	Config    *config.Config
 	Databases *databases.Databases
+	Scope     UserScope
 }
 
 func NewIdeasService(cfg *config.Config, db *databases.Databases) *IdeasService {
@@ -125,6 +126,9 @@ func (s *IdeasService) ListIdeas() ([]models.IdeaItem, error) {
 
 	ideas := make([]models.IdeaItem, 0, len(customList.Documents))
 	for i := len(customList.Documents) - 1; i >= 0; i-- {
+		if i < len(resp.Documents) && !DocBelongsToUser(resp.Documents[i].Permissions, s.Scope) {
+			continue
+		}
 		raw := customList.Documents[i]
 		docID := raw.ID
 		if i < len(resp.Documents) && resp.Documents[i].Id != "" {
@@ -194,7 +198,7 @@ func (s *IdeasService) CreateIdea(req models.IdeaItem) (*models.IdeaItem, error)
 		data["docs"] = docs[0]
 	}
 
-	doc, err := s.Databases.CreateDocument(s.Config.DatabaseID, colID, "unique()", data)
+	doc, err := s.Databases.CreateDocument(s.Config.DatabaseID, colID, "unique()", data, CreateDocOptions(s.Databases, s.Scope.UserID)...)
 	if err != nil {
 		return nil, err
 	}
