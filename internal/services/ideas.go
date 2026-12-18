@@ -65,6 +65,7 @@ func encodeStoredIdeaPayload(p models.IdeaPayload) string {
 		Title:   strings.TrimSpace(p.Title),
 		Content: strings.TrimSpace(p.Content),
 		Stage:   stage,
+		Pinned:  p.Pinned,
 		Docs:    filterValidHttpURLs(p.Docs),
 	})
 	if err != nil {
@@ -94,6 +95,7 @@ func mapAppwriteIdea(id string, i models.AppwriteIdea) models.IdeaItem {
 		Title:      payload.Title,
 		Content:    payload.Content,
 		Stage:      stage,
+		Pinned:     payload.Pinned,
 		Category:   i.CategoryID,
 		CategoryID: i.CategoryID,
 		Thumbnail:  i.Thumbnail,
@@ -179,6 +181,7 @@ func (s *IdeasService) CreateIdea(req models.IdeaItem) (*models.IdeaItem, error)
 		Title:   req.Title,
 		Content: req.Content,
 		Stage:   req.Stage,
+		Pinned:  req.Pinned,
 		Docs:    docs,
 	})
 
@@ -245,6 +248,7 @@ func (s *IdeasService) UpdateIdea(id string, req map[string]interface{}) (*model
 		Title:   existing.Title,
 		Content: existing.Content,
 		Stage:   existing.Stage,
+		Pinned:  existing.Pinned,
 		Docs:    existing.Docs,
 	}
 	ideaChanged := false
@@ -259,6 +263,10 @@ func (s *IdeasService) UpdateIdea(id string, req map[string]interface{}) (*model
 	}
 	if stage, ok := req["stage"].(string); ok && strings.TrimSpace(stage) != "" {
 		nextPayload.Stage = strings.TrimSpace(stage)
+		ideaChanged = true
+	}
+	if pinned, ok := req["pinned"].(bool); ok {
+		nextPayload.Pinned = pinned
 		ideaChanged = true
 	}
 	if rawDocs, ok := req["docs"].([]interface{}); ok {

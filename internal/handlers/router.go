@@ -241,7 +241,11 @@ func (r *Router) dispatch(req RequestPayload) responses.APIResponse {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
 		if data != nil {
-			r.PushService.NotifyAlarmSync(req.UserID, req.UserEmail, "reminders.update", data.ID, data.TaskId)
+			uid, uEmail := req.UserID, req.UserEmail
+			if strings.TrimSpace(uid) == "" && strings.TrimSpace(uEmail) == "" {
+				uid, uEmail = data.OwnerUserID, data.OwnerEmail
+			}
+			r.PushService.NotifyAlarmSync(uid, uEmail, "reminders.update", data.ID, data.TaskId)
 		}
 		return responses.Success(data)
 	case "reminders.complete":
@@ -258,7 +262,11 @@ func (r *Router) dispatch(req RequestPayload) responses.APIResponse {
 		if err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
-		r.PushService.NotifyAlarmSync(req.UserID, req.UserEmail, "reminders.complete", payload.ID, "")
+		uid, uEmail := req.UserID, req.UserEmail
+		if data != nil && strings.TrimSpace(uid) == "" && strings.TrimSpace(uEmail) == "" {
+			uid, uEmail = data.OwnerUserID, data.OwnerEmail
+		}
+		r.PushService.NotifyAlarmSync(uid, uEmail, "reminders.complete", payload.ID, "")
 		return responses.Success(data)
 	case "reminders.delete":
 		var payload struct {
@@ -766,7 +774,11 @@ func (r *Router) dispatch(req RequestPayload) responses.APIResponse {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
 		if data != nil {
-			r.PushService.NotifyAlarmSync(req.UserID, req.UserEmail, "plans.update", data.ID, data.Title)
+			uid, uEmail := req.UserID, req.UserEmail
+			if strings.TrimSpace(uid) == "" && strings.TrimSpace(uEmail) == "" {
+				uid, uEmail = data.OwnerUserID, data.OwnerEmail
+			}
+			r.PushService.NotifyAlarmSync(uid, uEmail, "plans.update", data.ID, data.Title)
 		}
 		return responses.Success(data)
 	case "plans.toggleStep":
@@ -781,7 +793,11 @@ func (r *Router) dispatch(req RequestPayload) responses.APIResponse {
 		if err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
-		r.PushService.NotifyAlarmSync(req.UserID, req.UserEmail, "plans.toggleStep", payload.PlanID, payload.StepID)
+		uid, uEmail := req.UserID, req.UserEmail
+		if data != nil && strings.TrimSpace(uid) == "" && strings.TrimSpace(uEmail) == "" {
+			uid, uEmail = data.OwnerUserID, data.OwnerEmail
+		}
+		r.PushService.NotifyAlarmSync(uid, uEmail, "plans.toggleStep", payload.PlanID, payload.StepID)
 		return responses.Success(data)
 	case "plans.delete":
 		var payload struct {

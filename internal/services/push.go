@@ -74,13 +74,18 @@ func (s *PushService) CollectPushTargetIDs(userID, userEmail, preferredTargetID 
 		return out, nil
 	}
 
+	// Never broadcast to every user in Appwrite Auth when no owner is specified.
+	if cleanEmail == "" {
+		return out, nil
+	}
+
 	userList, err := s.Users.List()
 	if err != nil {
 		return out, err
 	}
 
 	for _, u := range userList.Users {
-		if cleanEmail != "" && !strings.EqualFold(strings.TrimSpace(u.Email), cleanEmail) {
+		if !strings.EqualFold(strings.TrimSpace(u.Email), cleanEmail) {
 			continue
 		}
 		appendUserTargets(u.Id)
@@ -164,17 +169,10 @@ func (s *PushService) NotifyDueAlarms(due []models.DueAlarm, recentWindow time.D
 		return 0, nil
 	}
 
-	targetIDs, err := s.CollectPushTargetIDs("", "", "")
-	if err != nil {
-		return 0, err
-	}
-	if len(targetIDs) == 0 {
-		return 0, nil
-	}
-
 	now := time.Now()
 	sentCount := 0
 	var lastErr error
+	targetCache := make(map[string][]string)
 
 	for _, item := range due {
 		if recentWindow > 0 && strings.TrimSpace(item.DueAt) != "" {
@@ -184,6 +182,27 @@ func (s *PushService) NotifyDueAlarms(due []models.DueAlarm, recentWindow time.D
 					continue
 				}
 			}
+		}
+
+		ownerUID := strings.TrimSpace(item.OwnerUserID)
+		ownerEmail := strings.TrimSpace(item.OwnerEmail)
+		if ownerUID == "" && ownerEmail == "" {
+			continue
+		}
+
+		cacheKey := ownerUID + "|" + strings.ToLower(ownerEmail)
+		targetIDs, cached := targetCache[cacheKey]
+		if !cached {
+			ids, collectErr := s.CollectPushTargetIDs(ownerUID, ownerEmail, "")
+			if collectErr != nil {
+				lastErr = collectErr
+				continue
+			}
+			targetIDs = ids
+			targetCache[cacheKey] = targetIDs
+		}
+		if len(targetIDs) == 0 {
+			continue
 		}
 
 		title := strings.TrimSpace(item.Title)

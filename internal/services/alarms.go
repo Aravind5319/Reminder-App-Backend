@@ -151,6 +151,8 @@ func (s *AlarmsService) ListDueAlarms() ([]models.DueAlarm, error) {
 						DueAt:         dueAt.Format(time.RFC3339),
 						Category:      r.Category,
 						IsRecurring:   true,
+						OwnerUserID:   r.OwnerUserID,
+						OwnerEmail:    r.OwnerEmail,
 					},
 					sortAt: dueAt,
 				})
@@ -168,6 +170,8 @@ func (s *AlarmsService) ListDueAlarms() ([]models.DueAlarm, error) {
 						DueAt:         parsed.Format(time.RFC3339),
 						Category:      r.Category,
 						IsRecurring:   false,
+						OwnerUserID:   r.OwnerUserID,
+						OwnerEmail:    r.OwnerEmail,
 					},
 					sortAt: parsed,
 				})
@@ -197,6 +201,8 @@ func (s *AlarmsService) ListDueAlarms() ([]models.DueAlarm, error) {
 							DueAt:         dueAt.Format(time.RFC3339),
 							Category:      p.Category,
 							IsRecurring:   false,
+							OwnerUserID:   p.OwnerUserID,
+							OwnerEmail:    p.OwnerEmail,
 						},
 						sortAt: dueAt,
 					})

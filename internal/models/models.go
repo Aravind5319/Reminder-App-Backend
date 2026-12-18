@@ -11,6 +11,8 @@ type Reminder struct {
 	Category     string `json:"category,omitempty"`
 	ProjectID    string `json:"projectId,omitempty"`
 	Status       string `json:"status,omitempty"`
+	OwnerUserID  string `json:"-"`
+	OwnerEmail   string `json:"-"`
 }
 
 type Task struct {
@@ -208,6 +210,8 @@ type Plan struct {
 	Priority    string     `json:"priority"`
 	Status      string     `json:"status"`
 	Steps       []PlanStep `json:"steps"`
+	OwnerUserID string     `json:"-"`
+	OwnerEmail  string     `json:"-"`
 }
 
 type AppwritePlan struct {
@@ -255,6 +259,7 @@ type IdeaPayload struct {
 	Title   string   `json:"title"`
 	Content string   `json:"content"`
 	Stage   string   `json:"stage,omitempty"`
+	Pinned  bool     `json:"pinned,omitempty"`
 	Docs    []string `json:"docs,omitempty"`
 }
 
@@ -263,6 +268,7 @@ type IdeaItem struct {
 	Title      string   `json:"title"`
 	Content    string   `json:"content"`
 	Stage      string   `json:"stage,omitempty"`
+	Pinned     bool     `json:"pinned,omitempty"`
 	Category   string   `json:"category"`
 	CategoryID string   `json:"categoryId"`
 	Thumbnail  string   `json:"thumbnail,omitempty"`
@@ -291,4 +297,6 @@ type DueAlarm struct {
 	DueAt         string `json:"dueAt"`
 	Category      string `json:"category,omitempty"`
 	IsRecurring   bool   `json:"isRecurring"`
+	OwnerUserID   string `json:"-"`
+	OwnerEmail    string `json:"-"`
 }

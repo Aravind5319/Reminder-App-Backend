@@ -58,6 +58,28 @@ func DocBelongsToUser(permissions []string, scope UserScope) bool {
 	return strings.EqualFold(email, PrimaryLegacyOwnerEmail)
 }
 
+// ExtractDocumentOwner resolves the Appwrite userID (or legacy owner email)
+// from a document's $permissions list so background notifications only target
+// the document's owner.
+func ExtractDocumentOwner(permissions []string) (userID string, legacyEmail string) {
+	for _, perm := range permissions {
+		idx := strings.Index(perm, "user:")
+		if idx == -1 {
+			continue
+		}
+		rest := perm[idx+len("user:"):]
+		end := strings.IndexAny(rest, `")/ `)
+		if end >= 0 {
+			rest = rest[:end]
+		}
+		uid := strings.TrimSpace(rest)
+		if uid != "" {
+			return uid, ""
+		}
+	}
+	return "", PrimaryLegacyOwnerEmail
+}
+
 // CreateDocOptions returns Appwrite CreateDocumentOption(s) that lock a new
 // document to the authenticated user when userID is known.
 func CreateDocOptions(db *databases.Databases, userID string) []databases.CreateDocumentOption {

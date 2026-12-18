@@ -91,6 +91,11 @@ func (s *RemindersService) ListReminders() ([]models.Reminder, error) {
 
 	for i := range customList.Documents {
 		customList.Documents[i].ID = response.Documents[i].Id
+		if i < len(response.Documents) {
+			uid, legacyEmail := ExtractDocumentOwner(response.Documents[i].Permissions)
+			customList.Documents[i].OwnerUserID = uid
+			customList.Documents[i].OwnerEmail = legacyEmail
+		}
 	}
 
 	// Best-effort enrichment from projects & tasks collections
@@ -201,6 +206,7 @@ func (s *RemindersService) GetReminder(id string) (*models.Reminder, error) {
 		return nil, fmt.Errorf("failed to decode reminder: %w", err)
 	}
 	reminder.ID = doc.Id
+	reminder.OwnerUserID, reminder.OwnerEmail = ExtractDocumentOwner(doc.Permissions)
 	enrichReminderTarget(&reminder, nil)
 	return &reminder, nil
 }
@@ -239,6 +245,7 @@ func (s *RemindersService) CreateReminder(req models.Reminder) (*models.Reminder
 	var newReminder models.Reminder
 	if err := doc.Decode(&newReminder); err == nil {
 		newReminder.ID = doc.Id
+		newReminder.OwnerUserID, newReminder.OwnerEmail = ExtractDocumentOwner(doc.Permissions)
 		enrichReminderTarget(&newReminder, nil)
 		return &newReminder, nil
 	}
@@ -274,6 +281,7 @@ func (s *RemindersService) UpdateReminder(id string, req map[string]interface{})
 	var updatedReminder models.Reminder
 	if err := doc.Decode(&updatedReminder); err == nil {
 		updatedReminder.ID = doc.Id
+		updatedReminder.OwnerUserID, updatedReminder.OwnerEmail = ExtractDocumentOwner(doc.Permissions)
 		enrichReminderTarget(&updatedReminder, nil)
 		return &updatedReminder, nil
 	}

@@ -146,7 +146,11 @@ func (s *PlansService) ListPlans() ([]models.Plan, error) {
 		if i < len(resp.Documents) && resp.Documents[i].Id != "" {
 			docID = resp.Documents[i].Id
 		}
-		plans = append(plans, mapAppwritePlan(docID, raw))
+		mapped := mapAppwritePlan(docID, raw)
+		if i < len(resp.Documents) {
+			mapped.OwnerUserID, mapped.OwnerEmail = ExtractDocumentOwner(resp.Documents[i].Permissions)
+		}
+		plans = append(plans, mapped)
 	}
 	return plans, nil
 }
@@ -165,6 +169,7 @@ func (s *PlansService) GetPlan(id string) (*models.Plan, error) {
 		return nil, fmt.Errorf("failed to decode plan: %w", err)
 	}
 	mapped := mapAppwritePlan(doc.Id, raw)
+	mapped.OwnerUserID, mapped.OwnerEmail = ExtractDocumentOwner(doc.Permissions)
 	return &mapped, nil
 }
 
@@ -213,6 +218,7 @@ func (s *PlansService) CreatePlan(req models.Plan) (*models.Plan, error) {
 		return nil, fmt.Errorf("failed to decode newly created plan: %w", err)
 	}
 	mapped := mapAppwritePlan(doc.Id, raw)
+	mapped.OwnerUserID, mapped.OwnerEmail = ExtractDocumentOwner(doc.Permissions)
 	return &mapped, nil
 }
 
@@ -295,6 +301,7 @@ func (s *PlansService) UpdatePlan(id string, req map[string]interface{}) (*model
 		return nil, fmt.Errorf("failed to decode updated plan: %w", err)
 	}
 	mapped := mapAppwritePlan(doc.Id, raw)
+	mapped.OwnerUserID, mapped.OwnerEmail = ExtractDocumentOwner(doc.Permissions)
 	return &mapped, nil
 }
 
