@@ -385,9 +385,11 @@ func (s *RecordsService) UpdateRecord(id string, req map[string]interface{}) (*m
 	_, hasEntries := req["entries"]
 	_, hasReflection := req["reflection"]
 	_, hasDocs := req["docs"]
+	startDateVal, hasStartDate := req["startDate"].(string)
+	completedDateVal, hasCompletedDate := req["completedDate"].(string)
 
 	var existing *models.RecordItem
-	if hasContent || hasEntries || hasReflection || hasDocs {
+	if hasContent || hasEntries || hasReflection || hasDocs || hasStartDate || hasCompletedDate {
 		var err error
 		existing, err = s.GetRecord(id)
 		if err != nil {
@@ -395,7 +397,7 @@ func (s *RecordsService) UpdateRecord(id string, req map[string]interface{}) (*m
 		}
 	}
 
-	if hasContent || hasEntries || hasReflection {
+	if hasContent || hasEntries || hasReflection || hasStartDate || hasCompletedDate {
 		content := models.RecordContent{
 			SourceProjectID: existing.SourceProjectID,
 			StartDate:       existing.StartDate,
@@ -409,6 +411,12 @@ func (s *RecordsService) UpdateRecord(id string, req map[string]interface{}) (*m
 				parsed := parseStoredRecordContent(rawContent)
 				content = parsed
 			}
+		}
+		if hasStartDate {
+			content.StartDate = strings.TrimSpace(startDateVal)
+		}
+		if hasCompletedDate {
+			content.CompletedDate = strings.TrimSpace(completedDateVal)
 		}
 		if hasEntries {
 			if rawBytes, err := json.Marshal(req["entries"]); err == nil {

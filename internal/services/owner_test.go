@@ -32,3 +32,23 @@ func TestCollectPushTargetIDsWithoutOwnerDoesNotBroadcast(t *testing.T) {
 		t.Fatalf("expected no targets when owner is unspecified, got %v", ids)
 	}
 }
+
+func TestDocBelongsToUserRejectsEmptyIdentity(t *testing.T) {
+	perms := []string{`read("user:user_abc123")`}
+
+	if DocBelongsToUser(perms, UserScope{UserID: "", UserEmail: ""}) {
+		t.Fatalf("expected empty UserScope without IsSystemCron to be denied")
+	}
+	if DocBelongsToUser([]string{`read("any")`}, UserScope{UserID: "", UserEmail: PrimaryLegacyOwnerEmail}) {
+		t.Fatalf("expected empty UserID to be denied even if email matches legacy owner")
+	}
+	if !DocBelongsToUser(perms, UserScope{IsSystemCron: true}) {
+		t.Fatalf("expected IsSystemCron scope to be allowed")
+	}
+	if !DocBelongsToUser(perms, UserScope{UserID: "user_abc123"}) {
+		t.Fatalf("expected matching user_abc123 to be allowed")
+	}
+	if DocBelongsToUser(perms, UserScope{UserID: "user_other"}) {
+		t.Fatalf("expected different user to be denied")
+	}
+}

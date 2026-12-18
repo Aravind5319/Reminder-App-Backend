@@ -2,6 +2,7 @@ package services
 
 import (
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/appwrite/sdk-for-go/databases"
@@ -12,9 +13,19 @@ import (
 // explicit user:<userId> permissions, and other users cannot see legacy docs.
 const PrimaryLegacyOwnerEmail = "akaravindkamaraju@gmail.com"
 
+// LegacyOwnerEmail returns the configured legacy owner email from
+// PRIMARY_LEGACY_OWNER_EMAIL env var, falling back to PrimaryLegacyOwnerEmail.
+func LegacyOwnerEmail() string {
+	if envEmail := strings.TrimSpace(os.Getenv("PRIMARY_LEGACY_OWNER_EMAIL")); envEmail != "" {
+		return envEmail
+	}
+	return PrimaryLegacyOwnerEmail
+}
+
 type UserScope struct {
-	UserID    string
-	UserEmail string
+	UserID       string
+	UserEmail    string
+	IsSystemCron bool
 }
 
 // OwnerPermissions returns Appwrite document-level permissions restricted to userID.
@@ -32,19 +43,23 @@ func OwnerPermissions(userID string) []string {
 
 // DocBelongsToUser enforces per-user isolation using Appwrite $permissions.
 func DocBelongsToUser(permissions []string, scope UserScope) bool {
+	if scope.IsSystemCron {
+		return true
+	}
+
 	uid := strings.TrimSpace(scope.UserID)
 	email := strings.TrimSpace(scope.UserEmail)
 
-	// Internal system/cron execution (no user context)
-	if uid == "" && email == "" {
-		return true
+	// Deny access when user identity is missing/empty.
+	if uid == "" {
+		return false
 	}
 
 	hasUserScopedPerm := false
 	for _, perm := range permissions {
 		if strings.Contains(perm, "user:") {
 			hasUserScopedPerm = true
-			if uid != "" && strings.Contains(perm, fmt.Sprintf("user:%s", uid)) {
+			if strings.Contains(perm, fmt.Sprintf("user:%s", uid)) {
 				return true
 			}
 		}
@@ -55,7 +70,8 @@ func DocBelongsToUser(permissions []string, scope UserScope) bool {
 	}
 
 	// Legacy document without user: permissions -> only visible to primary owner
-	return strings.EqualFold(email, PrimaryLegacyOwnerEmail)
+	legacyOwner := LegacyOwnerEmail()
+	return legacyOwner != "" && email != "" && strings.EqualFold(email, legacyOwner)
 }
 
 // ExtractDocumentOwner resolves the Appwrite userID (or legacy owner email)
@@ -77,7 +93,7 @@ func ExtractDocumentOwner(permissions []string) (userID string, legacyEmail stri
 			return uid, ""
 		}
 	}
-	return "", PrimaryLegacyOwnerEmail
+	return "", LegacyOwnerEmail()
 }
 
 // CreateDocOptions returns Appwrite CreateDocumentOption(s) that lock a new

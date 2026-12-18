@@ -61,14 +61,30 @@ func NewRouter(cfg *config.Config) *Router {
 	}
 }
 
+type RequestContext struct {
+	Trigger        string
+	VerifiedUserID string
+}
+
 func (r *Router) Handle(reqBody string) responses.APIResponse {
+	return r.HandleWithContext(reqBody, RequestContext{})
+}
+
+func (r *Router) HandleWithContext(reqBody string, authCtx RequestContext) responses.APIResponse {
+	trigger := strings.ToLower(strings.TrimSpace(authCtx.Trigger))
+	verifiedUID := strings.TrimSpace(authCtx.VerifiedUserID)
+
 	if strings.TrimSpace(reqBody) == "" {
-		// Support Appwrite scheduled cron execution: list due items and push FCM notifications
-		due, err := r.AlarmsService.ListDueAlarms()
+		// Only Appwrite scheduled/event triggers may run global cron alarm pushes without a user session.
+		if trigger != "schedule" && trigger != "event" {
+			return responses.Error("UNAUTHORIZED", "Scheduled trigger required for empty-body alarm execution")
+		}
+		cronRouter := r.withScope("", "", true)
+		due, err := cronRouter.AlarmsService.ListDueAlarms()
 		if err != nil {
 			return responses.Error("DATABASE_ERROR", err.Error())
 		}
-		pushed, pushErr := r.PushService.NotifyDueAlarms(due, 10*time.Minute)
+		pushed, pushErr := cronRouter.PushService.NotifyDueAlarms(due, 10*time.Minute)
 		res := map[string]interface{}{
 			"due":    due,
 			"pushed": pushed,
@@ -88,14 +104,34 @@ func (r *Router) Handle(reqBody string) responses.APIResponse {
 		return responses.Error("VALIDATION_ERROR", "Action is required")
 	}
 
-	sr := r.withScope(req.UserID, req.UserEmail)
+	if req.Action == "ping" {
+		return responses.Success("pong")
+	}
+
+	if verifiedUID == "" {
+		return responses.Error("UNAUTHORIZED", "Authenticated Appwrite user session is required")
+	}
+
+	verifiedEmail := ""
+	if r.PushService != nil && r.PushService.Users != nil {
+		if userDoc, err := r.PushService.Users.Get(verifiedUID); err == nil && userDoc != nil {
+			verifiedEmail = strings.TrimSpace(userDoc.Email)
+		}
+	}
+
+	// Ignore client-supplied userId/userEmail; enforce Appwrite-verified identity.
+	req.UserID = verifiedUID
+	req.UserEmail = verifiedEmail
+
+	sr := r.withScope(verifiedUID, verifiedEmail, false)
 	return sr.dispatch(req)
 }
 
-func (r *Router) withScope(userID, userEmail string) *Router {
+func (r *Router) withScope(userID, userEmail string, isSystemCron bool) *Router {
 	scope := services.UserScope{
-		UserID:    strings.TrimSpace(userID),
-		UserEmail: strings.TrimSpace(userEmail),
+		UserID:       strings.TrimSpace(userID),
+		UserEmail:    strings.TrimSpace(userEmail),
+		IsSystemCron: isSystemCron,
 	}
 
 	remSvc := *r.RemindersService
